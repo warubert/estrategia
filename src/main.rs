@@ -4,6 +4,7 @@ mod entities;
 mod game;
 mod mapas;
 mod monstros;
+mod movement;
 mod personagens;
 mod renderer;
 mod ui;

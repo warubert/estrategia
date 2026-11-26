@@ -22,8 +22,9 @@ vinculados como testes unitários aos seus módulos.
 
 O jogo é por turnos: no turno do jogador, use o painel no canto inferior
 direito para escolher **Mover**, **Atacar** ou **Encerrar turno**. Ao escolher
-**Mover**, passe o mouse sobre um destino para visualizar o caminho e clique
-para percorrê-lo até o destino como uma única ação. O caminho contorna monstros;
+**Mover**, os tiles alcançáveis aparecem em tons de vermelho. O Warrior pode se
+mover até 5 tiles por ação; passe o mouse sobre um destino válido para visualizar
+o caminho e clique para percorrê-lo como uma única ação. O caminho contorna monstros;
 ao escolher um monstro distante como destino, o jogador avança até ficar
 adjacente a ele. **Atacar** fica habilitado quando há um monstro adjacente;
 selecione essa ação e clique no monstro para atacá-lo. Depois de mover ou
@@ -34,8 +35,9 @@ Pressione **Esc** durante a seleção de movimento ou ataque para voltar ao menu
 de ações sem gastar o turno. Também é possível selecionar as opções pelo mouse.
 Os textos usam a fonte Lato incluída em `assets/fonts/`, com suporte a acentos
 do português; sua licença está em `assets/fonts/OFL.txt`.
-Cada monstro ataca se estiver adjacente ao jogador; caso contrário, tenta
-avançar um tile. Um monstro sem caminho livre passa sua vez. Cliques em paredes,
+Cada monstro ataca se estiver adjacente ao jogador; caso contrário, avança até
+3 tiles em direção ao jogador, um tile por vez, com a mesma animação do Warrior.
+Um monstro sem caminho livre passa sua vez. Cliques em paredes,
 fora do mapa ou em destinos inacessíveis não consomem o turno. As moedas são
 coletadas ao entrar no tile correspondente. A partida termina quando o jogador
 morre ou todos os monstros são derrotados.
@@ -46,17 +48,18 @@ morre ou todos os monstros são derrotados.
 src/
 ├── main.rs       # App Bevy, recursos do jogo, entrada, HUD e estados
 ├── game.rs       # Orquestra turnos, combate, moedas e comandos do jogo
+├── movement.rs   # Avanço temporizado de caminhos compartilhado por jogador e monstros
 ├── ui/
 │   ├── window.rs      # Componentes reutilizáveis de janelas e botões
 │   └── action_menu.rs # Estado e opções específicas do menu de ações
 ├── personagens/
 │   ├── mod.rs        # Exportações do domínio
-│   ├── interface.rs  # Trait PlayerActions e resultado do movimento
+│   ├── interface.rs  # Trait PlayerActions, alcance e resultado do movimento
 │   └── warrior/
 │       └── mod.rs    # Implementação do jogador Warrior
 ├── monstros/
 │   ├── mod.rs        # Exportações do domínio
-│   ├── interface.rs  # Trait MonsterBehavior e ações
+│   ├── interface.rs  # Trait MonsterBehavior, alcance e ações
 │   └── goblin/
 │       └── mod.rs    # Implementação do monstro Goblin
 ├── mapas/
@@ -80,7 +83,8 @@ tests/
 
 - **`Game`** (`game.rs`) — coordena os componentes e a ordem dos turnos, usando tipos genéricos para os três domínios
 - **`PlayerActions` / `Warrior`** (`personagens/`) — interface e implementação do estado e movimento do jogador
-- **`MonsterBehavior` / `Goblin`** (`monstros/`) — interface e implementação das decisões dos monstros
+- **`MonsterBehavior` / `Goblin`** (`monstros/`) — interface, decisões e movimento temporizado dos monstros
+- **`TimedMovement`** (`movement.rs`) — percorre caminhos um tile por vez, compartilhando o mesmo intervalo entre Warrior e goblins
 - **`GameMap` / `Mapa1`** (`mapas/`) — acesso aos tiles e cálculo de caminhos por BFS; jogador e monstros dependem da interface
 - **`to_screen()` / `to_tile()`** (`mapas/geometry.rs`) — conversão entre coordenadas de tile e coordenadas de tela (projeção isométrica)
 - **`GameSession`** (`main.rs`) — conecta entrada do Bevy às regras independentes do jogo

@@ -4,6 +4,7 @@ use crate::mapas::Tile;
 use crate::mapas::{GameMap, MAP, Mapa1, Position, to_screen, to_tile};
 use crate::monstros::{Goblin, MonsterAction, MonsterBehavior};
 use crate::personagens::{Movement, PlayerActions, Warrior};
+use std::collections::VecDeque;
 
 const MONSTER_TURN_DELAY: f32 = 0.3;
 const DEFAULT_CAMERA: (f32, f32) = (640.0, 50.0);
@@ -13,6 +14,7 @@ enum Turn {
     Player,
     PlayerMoving,
     Monster(usize),
+    MonsterMoving(usize),
 }
 
 pub struct Game<M: GameMap = Mapa1, P: PlayerActions = Warrior, N: MonsterBehavior = Goblin> {
@@ -122,11 +124,65 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         vec![]
     }
 
+    pub fn reachable_player_tiles(&self) -> Vec<(Position, usize)> {
+        if self.turn != Turn::Player || self.is_over() {
+            return vec![];
+        }
+
+        let start = self.player.position();
+        let blocked: Vec<_> = self
+            .monsters
+            .iter()
+            .map(|monster| monster.position())
+            .collect();
+        let mut distances = [[None; MAP]; MAP];
+        let mut queue = VecDeque::from([start]);
+        distances[start.1][start.0] = Some(0);
+
+        while let Some((x, y)) = queue.pop_front() {
+            let distance = distances[y][x].expect("queued tiles must have a distance");
+            if distance == self.player.movement_range() {
+                continue;
+            }
+
+            for (dx, dy) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
+                let next_x = x as isize + dx;
+                let next_y = y as isize + dy;
+                if next_x < 0 || next_y < 0 || next_x >= MAP as isize || next_y >= MAP as isize {
+                    continue;
+                }
+                let next = (next_x as usize, next_y as usize);
+                if distances[next.1][next.0].is_none()
+                    && !blocked.contains(&next)
+                    && self.map.is_walkable(next)
+                {
+                    distances[next.1][next.0] = Some(distance + 1);
+                    queue.push_back(next);
+                }
+            }
+        }
+
+        distances
+            .iter()
+            .enumerate()
+            .flat_map(|(y, row)| {
+                row.iter().enumerate().filter_map(move |(x, distance)| {
+                    distance
+                        .filter(|&distance| distance > 0)
+                        .map(|distance| ((x, y), distance))
+                })
+            })
+            .collect()
+    }
+
     pub fn turn_text(&self) -> String {
         match self.turn {
             Turn::Player => "Turno: jogador".to_owned(),
             Turn::PlayerMoving => "Turno: jogador (movendo)".to_owned(),
             Turn::Monster(i) => format!("Turno: monstro {}/{}", i + 1, self.monsters.len()),
+            Turn::MonsterMoving(i) => {
+                format!("Turno: monstro {}/{} (movendo)", i + 1, self.monsters.len())
+            }
         }
     }
 
@@ -147,6 +203,7 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
             Turn::Player => {}
             Turn::PlayerMoving => self.advance_player_movement(dt),
             Turn::Monster(_) => self.advance_monster_turn(dt),
+            Turn::MonsterMoving(_) => self.advance_monster_movement(dt),
         }
 
         self.is_over()
@@ -165,6 +222,9 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         let mut path = self.map.path(self.player.position(), target, &blocked);
         if path.len() > 1 && self.monsters.iter().any(|m| m.position() == target) {
             path.pop();
+        }
+        if path.len() > self.player.movement_range() {
+            return vec![];
         }
         path
     }
@@ -243,22 +303,54 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         }
 
         let occupied: Vec<_> = self.monsters.iter().map(|m| m.position()).collect();
-        if let MonsterAction::Attack(damage) =
-            self.monsters[i].act(&self.map, self.player.position(), &occupied)
-        {
-            self.player.take_damage(damage);
-            let (px, py) = self.player.position();
-            let (sx, sy) = to_screen(px, py, self.cam);
-            self.add_floating_text(sx, sy - 40.0, damage);
-        }
-
-        if !self.is_over() {
-            if i + 1 < self.monsters.len() {
-                self.turn = Turn::Monster(i + 1);
-                self.monster_turn_timer = MONSTER_TURN_DELAY;
-            } else {
-                self.turn = Turn::Player;
+        match self.monsters[i].act(&self.map, self.player.position(), &occupied) {
+            MonsterAction::Attack(damage) => {
+                self.player.take_damage(damage);
+                let (px, py) = self.player.position();
+                let (sx, sy) = to_screen(px, py, self.cam);
+                self.add_floating_text(sx, sy - 40.0, damage);
             }
+            MonsterAction::Move => {
+                self.turn = Turn::MonsterMoving(i);
+                self.advance_monster_movement(0.0);
+                return;
+            }
+            MonsterAction::Pass => {}
+        }
+        self.finish_monster_turn(i);
+    }
+
+    fn advance_monster_movement(&mut self, dt: f32) {
+        let Turn::MonsterMoving(i) = self.turn else {
+            return;
+        };
+        let mut occupied: Vec<_> = self
+            .monsters
+            .iter()
+            .enumerate()
+            .filter_map(|(index, monster)| (index != i).then_some(monster.position()))
+            .collect();
+        occupied.push(self.player.position());
+        match self.monsters[i].advance_movement(dt, &self.map, &occupied) {
+            Movement::Waiting => {}
+            Movement::Blocked | Movement::Stepped { finished: true, .. } => {
+                self.finish_monster_turn(i);
+            }
+            Movement::Stepped {
+                finished: false, ..
+            } => {}
+        }
+    }
+
+    fn finish_monster_turn(&mut self, i: usize) {
+        if self.is_over() {
+            return;
+        }
+        if i + 1 < self.monsters.len() {
+            self.turn = Turn::Monster(i + 1);
+            self.monster_turn_timer = MONSTER_TURN_DELAY;
+        } else {
+            self.turn = Turn::Player;
         }
     }
 

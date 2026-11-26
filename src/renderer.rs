@@ -157,6 +157,15 @@ pub fn render_game<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
     } else {
         vec![]
     };
+    let reachable_tiles = if preview_enabled && !game.is_player_moving() {
+        game.reachable_player_tiles()
+    } else {
+        vec![]
+    };
+    let mut movement_distances = [[None; MAP]; MAP];
+    for ((x, y), distance) in reachable_tiles {
+        movement_distances[y][x] = Some(distance);
+    }
 
     for depth in 0..(MAP * 2 - 1) {
         for y in 0..MAP {
@@ -174,7 +183,14 @@ pub fn render_game<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
             if game.map().tile((x, y)) == Some(Tile::Wall) {
                 draw_wall(&mut geometry, sx, sy, z);
             } else {
-                draw_floor(&mut geometry, sx, sy, z, hovered == Some((x, y)));
+                draw_floor(
+                    &mut geometry,
+                    sx,
+                    sy,
+                    z,
+                    hovered == Some((x, y)),
+                    movement_distances[y][x],
+                );
 
                 if game.gold().contains(&(x, y)) {
                     geometry.circle(
@@ -214,7 +230,14 @@ pub fn render_game<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
         .expect("game mesh asset must remain available") = geometry.into_mesh();
 }
 
-fn draw_floor(geometry: &mut Geometry, sx: f32, sy: f32, depth: f32, highlighted: bool) {
+fn draw_floor(
+    geometry: &mut Geometry,
+    sx: f32,
+    sy: f32,
+    depth: f32,
+    highlighted: bool,
+    movement_distance: Option<usize>,
+) {
     let corners = [
         (sx, sy - 40.0),
         (sx + 32.0, sy - 24.0),
@@ -222,7 +245,14 @@ fn draw_floor(geometry: &mut Geometry, sx: f32, sy: f32, depth: f32, highlighted
         (sx - 32.0, sy - 24.0),
     ];
 
-    if highlighted {
+    if let Some(distance) = movement_distance {
+        let alpha = 0.12 + distance as f32 * 0.035 + if highlighted { 0.18 } else { 0.0 };
+        geometry.polygon(
+            &corners,
+            depth + 0.001,
+            Color::srgba(0.95, 0.08, 0.08, alpha),
+        );
+    } else if highlighted {
         geometry.polygon(&corners, depth + 0.001, Color::srgb(0.65, 0.85, 1.0));
     }
 

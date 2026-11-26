@@ -1,5 +1,6 @@
 use super::*;
 use crate::mapas::{Mapa1, Tile};
+use crate::movement::{MOVEMENT_STEP_DELAY, Movement};
 
 #[test]
 fn movement_obeys_timer_and_refuses_occupied_or_wall_tiles() {
@@ -31,6 +32,7 @@ fn movement_obeys_timer_and_refuses_occupied_or_wall_tiles() {
 fn new_warrior_tracks_health_score_and_starting_position() {
     let mut player = Warrior::new((7, 9));
     assert_eq!(player.position(), (7, 9));
+    assert_eq!(player.movement_range(), 5);
     assert_eq!(player.health(), 100);
     assert_eq!(player.score(), 0);
     assert!(player.remaining_path().is_empty());
@@ -60,7 +62,7 @@ fn movement_completes_at_destination_and_exposes_remaining_steps() {
         }
     );
     assert_eq!(
-        player.advance_movement(PLAYER_STEP_DELAY, &map, &[]),
+        player.advance_movement(MOVEMENT_STEP_DELAY, &map, &[]),
         Movement::Stepped {
             position: (4, 2),
             finished: true

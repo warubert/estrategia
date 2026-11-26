@@ -1,15 +1,13 @@
-use super::{Movement, PlayerActions};
+use super::PlayerActions;
 use crate::mapas::{GameMap, Position};
+use crate::movement::{Movement, TimedMovement};
 use std::collections::VecDeque;
-
-const PLAYER_STEP_DELAY: f32 = 0.15;
 
 pub struct Warrior {
     position: Position,
     health: i32,
     score: i32,
-    path: VecDeque<Position>,
-    step_timer: f32,
+    movement: TimedMovement,
 }
 
 impl Warrior {
@@ -18,8 +16,7 @@ impl Warrior {
             position,
             health: 100,
             score: 0,
-            path: VecDeque::new(),
-            step_timer: 0.0,
+            movement: TimedMovement::default(),
         }
     }
 }
@@ -27,6 +24,9 @@ impl Warrior {
 impl PlayerActions for Warrior {
     fn position(&self) -> Position {
         self.position
+    }
+    fn movement_range(&self) -> usize {
+        5
     }
     fn health(&self) -> i32 {
         self.health
@@ -42,35 +42,15 @@ impl PlayerActions for Warrior {
     }
 
     fn start_movement(&mut self, path: Vec<Position>) {
-        self.path = path.into();
-        self.step_timer = 0.0;
+        self.movement.start(path);
     }
 
     fn advance_movement(&mut self, dt: f32, map: &impl GameMap, occupied: &[Position]) -> Movement {
-        self.step_timer -= dt;
-        if self.step_timer > 0.0 {
-            return Movement::Waiting;
-        }
-        let Some(next) = self.path.pop_front() else {
-            return Movement::Blocked;
-        };
-        if !map.is_walkable(next) || occupied.contains(&next) {
-            self.path.clear();
-            return Movement::Blocked;
-        }
-        self.position = next;
-        let finished = self.path.is_empty();
-        if !finished {
-            self.step_timer = PLAYER_STEP_DELAY;
-        }
-        Movement::Stepped {
-            position: next,
-            finished,
-        }
+        self.movement.advance(&mut self.position, dt, map, occupied)
     }
 
     fn remaining_path(&self) -> &VecDeque<Position> {
-        &self.path
+        self.movement.remaining_path()
     }
 }
 

@@ -1,8 +1,10 @@
 use crate::mapas::{GameMap, Position};
+use crate::movement::Movement;
 use std::collections::VecDeque;
 
 pub trait PlayerActions {
     fn position(&self) -> Position;
+    fn movement_range(&self) -> usize;
     fn health(&self) -> i32;
     fn score(&self) -> i32;
     fn take_damage(&mut self, damage: i32);
@@ -10,11 +12,4 @@ pub trait PlayerActions {
     fn start_movement(&mut self, path: Vec<Position>);
     fn advance_movement(&mut self, dt: f32, map: &impl GameMap, occupied: &[Position]) -> Movement;
     fn remaining_path(&self) -> &VecDeque<Position>;
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Movement {
-    Waiting,
-    Stepped { position: Position, finished: bool },
-    Blocked,
 }

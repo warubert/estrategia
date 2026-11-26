@@ -53,6 +53,20 @@ fn screen_click_selects_the_isometric_tile_and_starts_its_path() {
 }
 
 #[test]
+fn player_can_only_select_reachable_tiles_within_five_steps() {
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.monsters = vec![monster(15, 15, 30)];
+
+    let reachable = game.reachable_player_tiles();
+    assert!(reachable.contains(&((7, 2), 5)));
+    assert!(!reachable.iter().any(|&(_, distance)| distance > 5));
+    assert!(!game.move_player_to((8, 2)));
+    assert_eq!(game.player.position(), (2, 2));
+    assert!(game.move_player_to((7, 2)));
+    assert_eq!(game.player.position(), (3, 2));
+}
+
+#[test]
 fn coordinates_outside_the_map_do_not_select_a_tile() {
     let game = Game::with_camera((0.0, 0.0));
     assert_eq!(game.hovered_tile((-1000.0, -1000.0)), None);
@@ -98,8 +112,29 @@ fn ending_player_turn_runs_monsters_then_returns_to_action_menu() {
     assert_eq!(game.turn, Turn::Monster(0));
 
     game.advance_monster_turn(MONSTER_TURN_DELAY);
+    assert_eq!(game.turn, Turn::MonsterMoving(0));
+    assert_eq!(dist((15, 15), game.monsters[0].position()), 1);
+    finish_monster_action(&mut game, 0);
     assert_eq!(game.turn, Turn::Monster(1));
-    game.advance_monster_turn(MONSTER_TURN_DELAY);
+    finish_monster_actions(&mut game);
+    assert_eq!(game.turn, Turn::Player);
+}
+
+#[test]
+fn update_moves_monsters_one_timed_step_at_a_time() {
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.monsters = vec![monster(8, 2, 30)];
+    game.end_player_turn();
+
+    game.update(MONSTER_TURN_DELAY);
+    assert_eq!(game.turn, Turn::MonsterMoving(0));
+    assert_eq!(game.monsters[0].position(), (7, 2));
+    game.update(PLAYER_STEP_DELAY / 2.0);
+    assert_eq!(game.monsters[0].position(), (7, 2));
+    game.update(PLAYER_STEP_DELAY / 2.0);
+    assert_eq!(game.monsters[0].position(), (6, 2));
+    game.update(PLAYER_STEP_DELAY);
+    assert_eq!(game.monsters[0].position(), (5, 2));
     assert_eq!(game.turn, Turn::Player);
 }
 
@@ -117,6 +152,32 @@ fn act_at(game: &mut Game, target: Position) {
     } else {
         game.move_player_to(target);
     }
+}
+
+fn finish_monster_actions(game: &mut Game) {
+    loop {
+        let index = match game.turn {
+            Turn::Monster(index) | Turn::MonsterMoving(index) => index,
+            Turn::Player => return,
+            _ => panic!("unexpected turn while advancing monsters: {:?}", game.turn),
+        };
+        finish_monster_action(game, index);
+    }
+}
+
+fn finish_monster_action(game: &mut Game, index: usize) {
+    for _ in 0..100 {
+        match game.turn {
+            Turn::Monster(current) if current == index => {
+                game.advance_monster_turn(MONSTER_TURN_DELAY)
+            }
+            Turn::MonsterMoving(current) if current == index => {
+                game.advance_monster_movement(PLAYER_STEP_DELAY)
+            }
+            _ => return,
+        }
+    }
+    panic!("monster action did not finish");
 }
 
 #[test]
@@ -139,15 +200,24 @@ fn player_reaches_destination_then_monsters_act_once_in_order() {
     assert_eq!(game.turn, Turn::Monster(0));
     game.advance_monster_turn(MONSTER_TURN_DELAY / 2.0);
     assert_eq!(game.monsters[0].position(), (8, 2));
-    game.advance_monster_turn(MONSTER_TURN_DELAY);
-    assert_eq!(dist((8, 2), game.monsters[0].position()), 1);
+    game.advance_monster_turn(MONSTER_TURN_DELAY / 2.0);
+    assert_eq!(game.turn, Turn::MonsterMoving(0));
+    assert_eq!(game.monsters[0].position(), (7, 2));
+    game.advance_monster_movement(PLAYER_STEP_DELAY / 2.0);
+    assert_eq!(game.monsters[0].position(), (7, 2));
+    game.advance_monster_movement(PLAYER_STEP_DELAY / 2.0);
+    assert_eq!(game.monsters[0].position(), (6, 2));
+    game.advance_monster_movement(PLAYER_STEP_DELAY);
+    assert_eq!(game.monsters[0].position(), (5, 2));
     assert_eq!(game.monsters[1].position(), (12, 4));
     assert_eq!(game.turn, Turn::Monster(1));
 
-    let first = game.monsters[0].position();
-    game.advance_monster_turn(MONSTER_TURN_DELAY);
-    assert_eq!(game.monsters[0].position(), first);
-    assert_eq!(dist((12, 4), game.monsters[1].position()), 1);
+    game.advance_monster_turn(MONSTER_TURN_DELAY / 2.0);
+    assert_eq!(game.monsters[1].position(), (12, 4));
+    game.advance_monster_turn(MONSTER_TURN_DELAY / 2.0);
+    assert_eq!(game.turn, Turn::MonsterMoving(1));
+    finish_monster_actions(&mut game);
+    assert_eq!(dist((12, 4), game.monsters[1].position()), 3);
     assert_eq!(game.turn, Turn::Player);
     assert_eq!(game.player.position(), (4, 2));
 }
@@ -273,7 +343,8 @@ fn blocked_monster_passes_without_overlapping_another() {
     game.advance_monster_turn(MONSTER_TURN_DELAY);
     assert_eq!(game.player.health(), 95);
     game.advance_monster_turn(MONSTER_TURN_DELAY);
-    assert_eq!(game.monsters[1].position(), (5, 2));
+    finish_monster_actions(&mut game);
+    assert_eq!(game.monsters[1].position(), (3, 1));
     assert_eq!(game.turn, Turn::Player);
 }
 

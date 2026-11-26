@@ -1,5 +1,6 @@
 mod interface;
 mod warrior;
 
-pub use interface::{Movement, PlayerActions};
+pub use crate::movement::Movement;
+pub use interface::PlayerActions;
 pub use warrior::Warrior;

@@ -1,20 +1,29 @@
 use super::{MonsterAction, MonsterBehavior};
 use crate::mapas::{GameMap, Position, dist};
+use crate::movement::{Movement, TimedMovement};
 
 pub struct Goblin {
     position: Position,
     health: i32,
+    movement: TimedMovement,
 }
 
 impl Goblin {
     pub fn new(position: Position, health: i32) -> Self {
-        Self { position, health }
+        Self {
+            position,
+            health,
+            movement: TimedMovement::default(),
+        }
     }
 }
 
 impl MonsterBehavior for Goblin {
     fn position(&self) -> Position {
         self.position
+    }
+    fn movement_range(&self) -> usize {
+        3
     }
     fn health(&self) -> i32 {
         self.health
@@ -29,18 +38,29 @@ impl MonsterBehavior for Goblin {
         player: Position,
         occupied: &[Position],
     ) -> MonsterAction {
+        self.movement.start(vec![]);
         if dist(self.position, player) == 1 {
             return MonsterAction::Attack(5);
         }
-        let path = map.path(self.position, player, &[]);
-        if let Some(&next) = path.first()
-            && !occupied.contains(&next)
-            && next != player
-        {
-            self.position = next;
+        let blocked: Vec<_> = occupied
+            .iter()
+            .copied()
+            .filter(|&position| position != self.position)
+            .collect();
+        let mut path = map.path(self.position, player, &blocked);
+        path.truncate(self.movement_range());
+        if path.last() == Some(&player) {
+            path.pop();
+        }
+        if !path.is_empty() {
+            self.movement.start(path);
             return MonsterAction::Move;
         }
         MonsterAction::Pass
+    }
+
+    fn advance_movement(&mut self, dt: f32, map: &impl GameMap, occupied: &[Position]) -> Movement {
+        self.movement.advance(&mut self.position, dt, map, occupied)
     }
 }
 
