@@ -91,10 +91,29 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
     }
 
     pub fn can_attack(&self) -> bool {
-        let player = self.player.position();
         self.monsters
             .iter()
-            .any(|monster| crate::mapas::dist(player, monster.position()) == 1)
+            .any(|monster| self.is_attackable_tile(monster.position()))
+    }
+
+    fn is_attackable_tile(&self, target: Position) -> bool {
+        target.0 < MAP
+            && target.1 < MAP
+            && self.map.is_walkable(target)
+            && crate::mapas::dist(self.player.position(), target) == 1
+    }
+
+    pub fn attackable_player_tiles(&self) -> Vec<Position> {
+        if !self.is_player_action_turn() {
+            return vec![];
+        }
+
+        let (x, y) = self.player.position();
+        [(0, -1), (0, 1), (-1, 0), (1, 0)]
+            .into_iter()
+            .filter_map(|(dx, dy)| Some((x.checked_add_signed(dx)?, y.checked_add_signed(dy)?)))
+            .filter(|&target| self.is_attackable_tile(target))
+            .collect()
     }
 
     pub fn end_player_turn(&mut self) {
@@ -247,10 +266,14 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         if self.turn != Turn::Player || self.is_over() {
             return false;
         }
-        let player = self.player.position();
-        let Some(i) = self.monsters.iter().position(|monster| {
-            monster.position() == target && crate::mapas::dist(player, target) == 1
-        }) else {
+        if !self.is_attackable_tile(target) {
+            return false;
+        }
+        let Some(i) = self
+            .monsters
+            .iter()
+            .position(|monster| monster.position() == target)
+        else {
             return false;
         };
         self.damage_monster(i, 10);

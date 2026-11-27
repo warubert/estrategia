@@ -16,6 +16,40 @@ pub struct WorldVisuals {
     mesh: Handle<Mesh>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TargetPreview {
+    None,
+    Movement,
+    Attack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TileHighlight {
+    Movement(usize),
+    Attack,
+}
+
+fn tile_highlights<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
+    game: &Game<M, P, N>,
+    preview: TargetPreview,
+) -> [[Option<TileHighlight>; MAP]; MAP] {
+    let mut highlights = [[None; MAP]; MAP];
+    match preview {
+        TargetPreview::Movement if !game.is_player_moving() => {
+            for ((x, y), distance) in game.reachable_player_tiles() {
+                highlights[y][x] = Some(TileHighlight::Movement(distance));
+            }
+        }
+        TargetPreview::Attack => {
+            for (x, y) in game.attackable_player_tiles() {
+                highlights[y][x] = Some(TileHighlight::Attack);
+            }
+        }
+        _ => {}
+    }
+    highlights
+}
+
 #[derive(Default)]
 struct Geometry {
     positions: Vec<[f32; 3]>,
@@ -146,26 +180,18 @@ pub fn setup_renderer(
 pub fn render_game<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
     game: &Game<M, P, N>,
     mouse: Option<(f32, f32)>,
-    preview_enabled: bool,
+    preview: TargetPreview,
     meshes: &mut Assets<Mesh>,
     visuals: &WorldVisuals,
 ) {
     let mut geometry = Geometry::default();
     let hovered = mouse.and_then(|mouse| game.hovered_tile(mouse));
-    let preview_path = if preview_enabled {
+    let preview_path = if preview == TargetPreview::Movement {
         mouse.map_or_else(Vec::new, |mouse| game.preview_path(mouse))
     } else {
         vec![]
     };
-    let reachable_tiles = if preview_enabled && !game.is_player_moving() {
-        game.reachable_player_tiles()
-    } else {
-        vec![]
-    };
-    let mut movement_distances = [[None; MAP]; MAP];
-    for ((x, y), distance) in reachable_tiles {
-        movement_distances[y][x] = Some(distance);
-    }
+    let highlights = tile_highlights(game, preview);
 
     for depth in 0..(MAP * 2 - 1) {
         for y in 0..MAP {
@@ -188,8 +214,9 @@ pub fn render_game<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
                     sx,
                     sy,
                     z,
-                    hovered == Some((x, y)),
-                    movement_distances[y][x],
+                    hovered == Some((x, y))
+                        && (preview != TargetPreview::Attack || highlights[y][x].is_some()),
+                    highlights[y][x],
                 );
 
                 if game.gold().contains(&(x, y)) {
@@ -236,7 +263,7 @@ fn draw_floor(
     sy: f32,
     depth: f32,
     highlighted: bool,
-    movement_distance: Option<usize>,
+    tile_highlight: Option<TileHighlight>,
 ) {
     let corners = [
         (sx, sy - 40.0),
@@ -245,15 +272,23 @@ fn draw_floor(
         (sx - 32.0, sy - 24.0),
     ];
 
-    if let Some(distance) = movement_distance {
-        let alpha = 0.12 + distance as f32 * 0.035 + if highlighted { 0.18 } else { 0.0 };
-        geometry.polygon(
-            &corners,
-            depth + 0.001,
-            Color::srgba(0.95, 0.08, 0.08, alpha),
-        );
-    } else if highlighted {
-        geometry.polygon(&corners, depth + 0.001, Color::srgb(0.65, 0.85, 1.0));
+    match tile_highlight {
+        Some(TileHighlight::Movement(distance)) => {
+            let alpha = 0.12 + distance as f32 * 0.035 + if highlighted { 0.18 } else { 0.0 };
+            geometry.polygon(
+                &corners,
+                depth + 0.001,
+                Color::srgba(0.95, 0.08, 0.08, alpha),
+            );
+        }
+        Some(TileHighlight::Attack) => {
+            let alpha = if highlighted { 0.55 } else { 0.3 };
+            geometry.polygon(&corners, depth + 0.001, Color::srgba(1.0, 0.35, 0.0, alpha));
+        }
+        None if highlighted => {
+            geometry.polygon(&corners, depth + 0.001, Color::srgb(0.65, 0.85, 1.0));
+        }
+        None => {}
     }
 
     for edge in 0..corners.len() {
@@ -364,3 +399,7 @@ impl Geometry {
         self.polygon(&points, depth, color);
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/renderer.rs"]
+mod tests;

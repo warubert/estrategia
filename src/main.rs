@@ -14,7 +14,7 @@ use bevy::{
 };
 use game::Game;
 use personagens::PlayerActions;
-use renderer::WorldVisuals;
+use renderer::{TargetPreview, WorldVisuals};
 use std::collections::{HashMap, HashSet};
 use ui::action_menu::{
     ActionMenuButton, ActionMenuState, ActionMenuWindow, ActionMode, ActionOption,
@@ -237,19 +237,27 @@ fn handle_input(
                 .cursor_position()
             && let Some(target) = session.game.hovered_tile((cursor.x, cursor.y))
         {
-            let action_consumed = match action_menu.mode() {
-                ActionMode::Menu => false,
-                ActionMode::MoveTarget => session.game.move_player_to(target),
-                ActionMode::AttackTarget => session.game.attack_monster_at(target),
-            };
-            if action_consumed {
-                action_menu.finish_action();
-            }
+            apply_target_action(&mut session.game, &mut action_menu, target);
         }
     }
 
     if session.game.update(time.delta_secs()) {
         session.state = AppState::GameOver;
+    }
+}
+
+fn apply_target_action(
+    game: &mut Game,
+    action_menu: &mut ActionMenuState,
+    target: mapas::Position,
+) {
+    let action_consumed = match action_menu.mode() {
+        ActionMode::Menu => false,
+        ActionMode::MoveTarget => game.move_player_to(target),
+        ActionMode::AttackTarget => game.attack_monster_at(target),
+    };
+    if action_consumed {
+        action_menu.finish_action();
     }
 }
 
@@ -463,13 +471,14 @@ fn render_world(
         .expect("exactly one primary window must exist")
         .cursor_position()
         .map(|position| (position.x, position.y));
-    let preview_enabled =
-        action_menu.mode() == ActionMode::MoveTarget || session.game.is_player_moving();
-    renderer::render_game(
-        &session.game,
-        cursor,
-        preview_enabled,
-        &mut meshes,
-        &visuals,
-    );
+    let preview = if session.state != AppState::Playing {
+        TargetPreview::None
+    } else if session.game.is_player_moving() || action_menu.mode() == ActionMode::MoveTarget {
+        TargetPreview::Movement
+    } else if action_menu.mode() == ActionMode::AttackTarget {
+        TargetPreview::Attack
+    } else {
+        TargetPreview::None
+    };
+    renderer::render_game(&session.game, cursor, preview, &mut meshes, &visuals);
 }

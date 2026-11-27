@@ -27,7 +27,10 @@ mover até 5 tiles por ação; passe o mouse sobre um destino válido para visua
 o caminho e clique para percorrê-lo como uma única ação. O caminho contorna monstros;
 ao escolher um monstro distante como destino, o jogador avança até ficar
 adjacente a ele. **Atacar** fica habilitado quando há um monstro adjacente;
-selecione essa ação e clique no monstro para atacá-lo. Depois de mover ou
+ao selecionar essa ação, os tiles adjacentes atacáveis aparecem em laranja.
+Clique no tile destacado ocupado pelo monstro que deseja atacar. Um tile vazio
+ou um monstro fora do alcance não consome o turno, e a seleção continua ativa.
+Depois de mover ou
 atacar, cada monstro vivo age uma vez; **Encerrar turno** passa a vez aos
 monstros sem realizar uma ação do jogador.
 Use as setas **↑/↓** para navegar pelas opções e **Enter** para selecionar.
@@ -76,6 +79,7 @@ tests/
     ├── geometry.rs   # Coordenadas isométricas
     ├── mapa1.rs      # Navegação e tiles do mapa
     ├── goblin.rs     # Comportamento do monstro
+    ├── renderer.rs   # Prévias visuais de movimento e ataque
     └── warrior.rs    # Estado e movimento do jogador
 ```
 
