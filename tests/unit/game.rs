@@ -76,7 +76,7 @@ fn coordinates_outside_the_map_do_not_select_a_tile() {
 fn move_action_only_moves_and_attack_is_disabled_without_an_adjacent_monster() {
     let mut game = Game::with_camera((0.0, 0.0));
     game.monsters = vec![monster(4, 2, 30)];
-    assert!(!game.can_attack());
+    assert!(!game.can_attack(0));
 
     game.move_player_to((3, 2));
     while game.turn == Turn::PlayerMoving {
@@ -92,14 +92,14 @@ fn move_action_only_moves_and_attack_is_disabled_without_an_adjacent_monster() {
 fn attack_action_only_damages_an_adjacent_monster() {
     let mut game = Game::with_camera((0.0, 0.0));
     game.monsters = vec![monster(3, 2, 30), monster(8, 8, 30)];
-    assert!(game.can_attack());
+    assert!(game.can_attack(0));
 
-    assert!(!game.attack_monster_at((8, 8)));
+    assert!(!game.attack_monster_at(0, (8, 8)));
     assert_eq!(game.monsters[0].health(), 30);
     assert_eq!(game.monsters[1].health(), 30);
     assert_eq!(game.turn, Turn::Player);
 
-    assert!(game.attack_monster_at((3, 2)));
+    assert!(game.attack_monster_at(0, (3, 2)));
     assert_eq!(game.monsters[0].health(), 20);
     assert_eq!(game.turn, Turn::Monster(0));
 }
@@ -110,11 +110,11 @@ fn attackable_tiles_include_only_walkable_cardinal_neighbors_on_the_players_turn
     game.monsters = vec![monster(3, 2, 30)];
     game.map.set_tile((2, 1), Tile::Wall);
 
-    let mut tiles = game.attackable_player_tiles();
+    let mut tiles = game.attackable_player_tiles(0);
     tiles.sort_unstable();
     assert_eq!(tiles, vec![(1, 2), (2, 3), (3, 2)]);
     game.end_player_turn();
-    assert!(game.attackable_player_tiles().is_empty());
+    assert!(game.attackable_player_tiles(0).is_empty());
 }
 
 #[test]
@@ -130,15 +130,15 @@ fn attackable_tiles_are_bounded_at_map_edges() {
         next_text_id: 0,
         gold: vec![],
     };
-    let mut tiles = game.attackable_player_tiles();
+    let mut tiles = game.attackable_player_tiles(0);
     tiles.sort_unstable();
     assert_eq!(tiles, vec![(0, 1), (1, 0)]);
-    assert!(!game.attack_monster_at((MAP, 0)));
+    assert!(!game.attack_monster_at(0, (MAP, 0)));
     assert_eq!(game.turn, Turn::Player);
 
     game.player = Warrior::new((MAP - 1, MAP - 1));
     game.monsters = vec![monster(MAP - 2, MAP - 1, 30)];
-    let mut tiles = game.attackable_player_tiles();
+    let mut tiles = game.attackable_player_tiles(0);
     tiles.sort_unstable();
     assert_eq!(tiles, vec![(MAP - 2, MAP - 1), (MAP - 1, MAP - 2)]);
 }
@@ -151,13 +151,20 @@ fn attack_target_selection_remains_active_until_a_valid_monster_is_chosen() {
     game.monsters = vec![monster(3, 2, 30), monster(2, 3, 30), monster(4, 2, 30)];
     let mut menu = ActionMenuState::default();
     assert_eq!(
-        menu.activate(ActionOption::Attack, game.can_attack()),
+        menu.activate(ActionOption::Attack, &crate::available_attacks(&game)),
         Some(ActionOption::Attack)
+    );
+    assert_eq!(
+        menu.activate(
+            ActionOption::AttackType(0),
+            &crate::available_attacks(&game)
+        ),
+        Some(ActionOption::AttackType(0))
     );
 
     for target in [(1, 2), (4, 2), (3, 3), (0, 2), (MAP, 2)] {
         crate::apply_target_action(&mut game, &mut menu, target);
-        assert_eq!(menu.mode(), ActionMode::AttackTarget);
+        assert_eq!(menu.mode(), ActionMode::AttackTarget(0));
         assert_eq!(game.turn, Turn::Player);
         assert!(game.monsters.iter().all(|monster| monster.health() == 30));
     }
@@ -177,10 +184,102 @@ fn wall_tiles_cannot_be_attacked_even_if_a_monster_is_there() {
     let mut game = Game::with_camera((0.0, 0.0));
     game.monsters = vec![monster(3, 2, 30)];
     game.map.set_tile((3, 2), Tile::Wall);
-    assert!(!game.can_attack());
-    assert!(!game.attackable_player_tiles().contains(&(3, 2)));
-    assert!(!game.attack_monster_at((3, 2)));
+    assert!(!game.can_attack(0));
+    assert!(!game.attackable_player_tiles(0).contains(&(3, 2)));
+    assert!(!game.attack_monster_at(0, (3, 2)));
     assert_eq!(game.turn, Turn::Player);
+}
+
+#[test]
+fn ranged_attack_selects_a_visible_monster_at_the_maximum_distance_and_consumes_turn() {
+    use crate::ui::action_menu::{ActionMenuState, ActionMode, ActionOption};
+
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.monsters = vec![monster(7, 2, 30), monster(8, 2, 30), monster(3, 3, 30)];
+    let mut menu = ActionMenuState::default();
+    assert!(!game.can_attack(0));
+    assert!(game.can_attack(1));
+    assert_eq!(
+        menu.activate(ActionOption::Attack, &crate::available_attacks(&game)),
+        Some(ActionOption::Attack)
+    );
+    assert_eq!(menu.selected(), ActionOption::AttackType(1));
+    assert_eq!(
+        menu.activate_selected(&crate::available_attacks(&game)),
+        Some(ActionOption::AttackType(1))
+    );
+    for target in [(5, 2), (8, 2), (3, 3)] {
+        crate::apply_target_action(&mut game, &mut menu, target);
+        assert_eq!(menu.mode(), ActionMode::AttackTarget(1));
+        assert_eq!(game.turn, Turn::Player);
+    }
+
+    crate::apply_target_action(&mut game, &mut menu, (7, 2));
+    assert_eq!(game.monsters[0].health(), 20);
+    assert_eq!(game.monsters[1].health(), 30);
+    assert_eq!(game.monsters[2].health(), 30);
+    assert_eq!(menu.mode(), ActionMode::Menu);
+    assert_eq!(game.turn, Turn::Monster(0));
+    assert!(!game.attack_monster_at(1, (7, 2)));
+}
+
+#[test]
+fn ranged_attack_is_blocked_by_walls_and_the_first_monster() {
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.monsters = vec![monster(4, 2, 30), monster(6, 2, 30), monster(2, 5, 30)];
+    game.map.set_tile((2, 4), Tile::Wall);
+    let tiles = game.attackable_player_tiles(1);
+    assert!(tiles.contains(&(4, 2)));
+    assert!(!tiles.contains(&(5, 2)));
+    assert!(!tiles.contains(&(2, 4)));
+    assert!(!tiles.contains(&(2, 5)));
+    assert!(!game.attack_monster_at(1, (6, 2)));
+    assert!(!game.attack_monster_at(1, (2, 5)));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(game.attack_monster_at(1, (4, 2)));
+}
+
+#[test]
+fn player_ranged_configuration_and_invalid_attack_index_apply_to_commands_and_preview() {
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.player = Warrior::with_ranged_attack_range((2, 2), 2);
+    game.monsters = vec![monster(4, 2, 30), monster(2, 5, 30)];
+    assert!(game.attackable_player_tiles(1).contains(&(4, 2)));
+    assert!(!game.attackable_player_tiles(1).contains(&(2, 5)));
+    assert!(!game.can_attack(99));
+    assert!(game.attackable_player_tiles(99).is_empty());
+    assert!(!game.attack_monster_at(99, (4, 2)));
+    assert!(!game.attack_monster_at(1, (2, 5)));
+    assert!(game.attack_monster_at(1, (4, 2)));
+}
+
+#[test]
+fn custom_attack_uses_its_own_tiles_and_damage() {
+    struct DiagonalAttack;
+    impl crate::ataques::Attack for DiagonalAttack {
+        fn label(&self) -> &str {
+            "Diagonal"
+        }
+
+        fn damage(&self) -> i32 {
+            7
+        }
+
+        fn target_tiles(&self, _: &dyn GameMap, origin: Position, _: &[Position]) -> Vec<Position> {
+            vec![(origin.0 + 1, origin.1 + 1)]
+        }
+    }
+
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.player = Warrior::with_attacks((2, 2), vec![Box::new(DiagonalAttack)]);
+    game.monsters = vec![monster(3, 3, 30), monster(3, 2, 30)];
+    assert_eq!(game.player.attacks()[0].label(), "Diagonal");
+    assert_eq!(game.attackable_player_tiles(0), vec![(3, 3)]);
+    assert!(game.can_attack(0));
+    assert!(!game.attack_monster_at(0, (3, 2)));
+    assert!(game.attack_monster_at(0, (3, 3)));
+    assert_eq!(game.monsters[0].health(), 23);
+    assert_eq!(game.turn, Turn::Monster(0));
 }
 
 #[test]
@@ -227,7 +326,7 @@ fn act_at(game: &mut Game, target: Position) {
         .iter()
         .any(|monster| monster.position() == target && dist(game.player().position(), target) == 1);
     if adjacent_monster {
-        game.attack_monster_at(target);
+        game.attack_monster_at(0, target);
     } else {
         game.move_player_to(target);
     }

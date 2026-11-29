@@ -26,16 +26,20 @@ direito para escolher **Mover**, **Atacar** ou **Encerrar turno**. Ao escolher
 mover até 5 tiles por ação; passe o mouse sobre um destino válido para visualizar
 o caminho e clique para percorrê-lo como uma única ação. O caminho contorna monstros;
 ao escolher um monstro distante como destino, o jogador avança até ficar
-adjacente a ele. **Atacar** fica habilitado quando há um monstro adjacente;
-ao selecionar essa ação, os tiles adjacentes atacáveis aparecem em laranja.
+adjacente a ele. **Atacar** fica habilitado quando há um alvo para pelo menos
+um dos tipos disponíveis. Selecione **Corpo a corpo** para atacar um monstro
+adjacente ou **À distância** para atingir um monstro até 5 tiles nas quatro
+direções dos eixos do mapa, sem diagonais. Paredes bloqueiam o disparo e um
+monstro bloqueia alvos atrás dele. Os tiles atacáveis aparecem em laranja.
 Clique no tile destacado ocupado pelo monstro que deseja atacar. Um tile vazio
 ou um monstro fora do alcance não consome o turno, e a seleção continua ativa.
 Depois de mover ou
 atacar, cada monstro vivo age uma vez; **Encerrar turno** passa a vez aos
 monstros sem realizar uma ação do jogador.
 Use as setas **↑/↓** para navegar pelas opções e **Enter** para selecionar.
-Pressione **Esc** durante a seleção de movimento ou ataque para voltar ao menu
-de ações sem gastar o turno. Também é possível selecionar as opções pelo mouse.
+Pressione **Esc** para voltar uma etapa sem gastar o turno: da escolha do alvo
+ao tipo de ataque, e daí ao menu de ações. Também é possível selecionar as
+opções pelo mouse.
 Os textos usam a fonte Lato incluída em `assets/fonts/`, com suporte a acentos
 do português; sua licença está em `assets/fonts/OFL.txt`.
 Cada monstro ataca se estiver adjacente ao jogador; caso contrário, avança até
@@ -51,6 +55,14 @@ morre ou todos os monstros são derrotados.
 src/
 ├── main.rs       # App Bevy, recursos do jogo, entrada, HUD e estados
 ├── game.rs       # Orquestra turnos, combate, moedas e comandos do jogo
+├── ataques/
+│   ├── mod.rs        # Exportações do domínio
+│   ├── interface.rs  # Trait Attack
+│   ├── geometry.rs   # Cálculo compartilhado das linhas de ataque
+│   ├── melee/
+│   │   └── mod.rs    # Ataque corpo a corpo
+│   └── ranged/
+│       └── mod.rs    # Ataque à distância
 ├── movement.rs   # Avanço temporizado de caminhos compartilhado por jogador e monstros
 ├── ui/
 │   ├── window.rs      # Componentes reutilizáveis de janelas e botões
@@ -75,6 +87,7 @@ src/
 └── renderer.rs   # Malha 2D Bevy para mapa, caminho e personagens
 tests/
 └── unit/
+    ├── attacks.rs    # Alcance, direções e bloqueios dos ataques
     ├── game.rs       # Turnos e regras do jogo
     ├── geometry.rs   # Coordenadas isométricas
     ├── mapa1.rs      # Navegação e tiles do mapa
@@ -87,6 +100,7 @@ tests/
 
 - **`Game`** (`game.rs`) — coordena os componentes e a ordem dos turnos, usando tipos genéricos para os três domínios
 - **`PlayerActions` / `Warrior`** (`personagens/`) — interface e implementação do estado e movimento do jogador
+- **`Attack`** (`ataques/interface.rs`) — contrato de nome, dano e tiles selecionáveis; o Warrior fornece a lista de ataques ao jogo e ao menu
 - **`MonsterBehavior` / `Goblin`** (`monstros/`) — interface, decisões e movimento temporizado dos monstros
 - **`TimedMovement`** (`movement.rs`) — percorre caminhos um tile por vez, compartilhando o mesmo intervalo entre Warrior e goblins
 - **`GameMap` / `Mapa1`** (`mapas/`) — acesso aos tiles e cálculo de caminhos por BFS; jogador e monstros dependem da interface
@@ -101,6 +115,15 @@ Para acrescentar uma implementação, crie uma subpasta na pasta do domínio,
 implemente a trait de `interface.rs` e declare/exporte o módulo em `mod.rs`.
 As implementações atuais são selecionadas na construção de `Game`. Atualmente
 uma partida usa um único tipo concreto de monstro por vez.
+
+O alcance padrão do ataque à distância é definido por
+`DEFAULT_RANGED_ATTACK_RANGE` em `src/personagens/warrior/mod.rs`. Também é
+possível construir um Warrior com outro alcance por
+`Warrior::with_ranged_attack_range(position, range)`. Para acrescentar um tipo
+de ataque, implemente `Attack` e inclua a implementação na lista de ataques do
+personagem, por exemplo com `Warrior::with_attacks(position, attacks)`; o menu
+é gerado a partir dessa lista. Os goblins continuam usando somente seu ataque
+corpo a corpo.
 
 ## Estados do jogo
 

@@ -1,4 +1,5 @@
 use super::PlayerActions;
+use crate::ataques::{Attack, MeleeAttack, RangedAttack};
 use crate::mapas::{GameMap, Position};
 use crate::movement::{Movement, TimedMovement};
 use std::collections::VecDeque;
@@ -8,15 +9,30 @@ pub struct Warrior {
     health: i32,
     score: i32,
     movement: TimedMovement,
+    attacks: Vec<Box<dyn Attack>>,
 }
+
+pub const DEFAULT_RANGED_ATTACK_RANGE: usize = 5;
 
 impl Warrior {
     pub fn new(position: Position) -> Self {
+        Self::with_ranged_attack_range(position, DEFAULT_RANGED_ATTACK_RANGE)
+    }
+
+    pub fn with_ranged_attack_range(position: Position, range: usize) -> Self {
+        Self::with_attacks(
+            position,
+            vec![Box::new(MeleeAttack), Box::new(RangedAttack::new(range))],
+        )
+    }
+
+    pub fn with_attacks(position: Position, attacks: Vec<Box<dyn Attack>>) -> Self {
         Self {
             position,
             health: 100,
             score: 0,
             movement: TimedMovement::default(),
+            attacks,
         }
     }
 }
@@ -27,6 +43,9 @@ impl PlayerActions for Warrior {
     }
     fn movement_range(&self) -> usize {
         5
+    }
+    fn attacks(&self) -> &[Box<dyn Attack>] {
+        &self.attacks
     }
     fn health(&self) -> i32 {
         self.health

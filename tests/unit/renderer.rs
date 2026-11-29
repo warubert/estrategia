@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn attack_preview_highlights_adjacent_floor_tiles_only() {
     let game = Game::new();
-    let highlights = tile_highlights(&game, TargetPreview::Attack);
+    let highlights = tile_highlights(&game, TargetPreview::Attack(0));
 
     for y in 0..MAP {
         for x in 0..MAP {
@@ -31,11 +31,26 @@ fn changing_preview_modes_clears_attack_highlights_and_preserves_movement_range(
 
     game.end_player_turn();
     assert!(
-        tile_highlights(&game, TargetPreview::Attack)
+        tile_highlights(&game, TargetPreview::Attack(0))
             .iter()
             .flatten()
             .all(Option::is_none)
     );
+}
+
+#[test]
+fn ranged_preview_highlights_the_configured_straight_reach() {
+    let game = Game::new();
+    let highlights = tile_highlights(&game, TargetPreview::Attack(1));
+    for y in 0..MAP {
+        for x in 0..MAP {
+            let expected = game.attackable_player_tiles(1).contains(&(x, y));
+            assert_eq!(highlights[y][x] == Some(TileHighlight::Attack), expected);
+        }
+    }
+    assert_eq!(highlights[2][7], Some(TileHighlight::Attack));
+    assert_eq!(highlights[2][8], None);
+    assert_eq!(highlights[3][3], None);
 }
 
 #[test]

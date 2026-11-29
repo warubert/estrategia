@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+mod ataques;
 mod entities;
 mod game;
 mod mapas;
@@ -84,9 +85,16 @@ fn main() {
 fn setup_game(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font = asset_server.load(GAME_FONT_PATH);
     commands.spawn((Camera2d, Transform::from_xyz(0.0, 0.0, 100.0)));
-    ui::action_menu::spawn_action_menu(&mut commands, &font);
+    let game = Game::new();
+    let attack_labels: Vec<_> = game
+        .player()
+        .attacks()
+        .iter()
+        .map(|attack| attack.label())
+        .collect();
+    ui::action_menu::spawn_action_menu(&mut commands, &font, &attack_labels);
     commands.insert_resource(GameSession {
-        game: Game::new(),
+        game,
         state: AppState::Menu,
     });
 
@@ -197,15 +205,16 @@ fn handle_input(
     if session.state == AppState::Playing {
         if keyboard.just_pressed(KeyCode::Escape) {
             action_menu.back();
-        } else if session.game.is_player_action_turn() && action_menu.mode() == ActionMode::Menu {
+        } else if session.game.is_player_action_turn() {
+            let available = available_attacks(&session.game);
             if keyboard.just_pressed(KeyCode::ArrowUp) {
-                action_menu.navigate(-1, session.game.can_attack());
+                action_menu.navigate(-1, &available);
             }
             if keyboard.just_pressed(KeyCode::ArrowDown) {
-                action_menu.navigate(1, session.game.can_attack());
+                action_menu.navigate(1, &available);
             }
             if keyboard.just_pressed(KeyCode::Enter) {
-                let action = action_menu.activate_selected(session.game.can_attack());
+                let action = action_menu.activate_selected(&available);
                 apply_menu_action(&mut session.game, &mut action_menu, action);
             }
         }
@@ -226,8 +235,10 @@ fn handle_input(
     }
 
     if mouse_buttons.just_pressed(MouseButton::Left) {
-        if let Some(option) = ui::action_menu::hovered_action(&action_buttons) {
-            let action = action_menu.activate(option, session.game.can_attack());
+        if let Some(option) = ui::action_menu::hovered_action(&action_buttons, &action_menu)
+            && session.game.is_player_action_turn()
+        {
+            let action = action_menu.activate(option, &available_attacks(&session.game));
             apply_menu_action(&mut session.game, &mut action_menu, action);
         } else if !action_window_hover.iter().any(|hovered| hovered.get())
             && session.game.is_player_action_turn()
@@ -252,13 +263,19 @@ fn apply_target_action(
     target: mapas::Position,
 ) {
     let action_consumed = match action_menu.mode() {
-        ActionMode::Menu => false,
+        ActionMode::Menu | ActionMode::AttackMenu => false,
         ActionMode::MoveTarget => game.move_player_to(target),
-        ActionMode::AttackTarget => game.attack_monster_at(target),
+        ActionMode::AttackTarget(index) => game.attack_monster_at(index, target),
     };
     if action_consumed {
         action_menu.finish_action();
     }
+}
+
+fn available_attacks(game: &Game) -> Vec<bool> {
+    (0..game.player().attacks().len())
+        .map(|index| game.can_attack(index))
+        .collect()
 }
 
 fn apply_menu_action(
@@ -335,6 +352,7 @@ fn update_action_menu(
         &ActionMenuButton,
         Has<InteractionDisabled>,
         Has<WindowButtonFocus>,
+        &mut Node,
     )>,
     mut commands: Commands,
 ) {
@@ -347,8 +365,18 @@ fn update_action_menu(
         };
     }
 
-    for (entity, button, disabled, focused) in &mut buttons {
-        let should_disable = button.0 == ActionOption::Attack && !session.game.can_attack();
+    let available = available_attacks(&session.game);
+    for (entity, button, disabled, focused, mut node) in &mut buttons {
+        node.display = if action_menu.shows_button(button.0) {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        let should_disable = match button.0 {
+            ActionOption::Attack => !available.iter().any(|enabled| *enabled),
+            ActionOption::AttackType(index) => available.get(index) != Some(&true),
+            _ => false,
+        };
         if should_disable != disabled {
             if should_disable {
                 commands.entity(entity).insert(InteractionDisabled);
@@ -475,8 +503,8 @@ fn render_world(
         TargetPreview::None
     } else if session.game.is_player_moving() || action_menu.mode() == ActionMode::MoveTarget {
         TargetPreview::Movement
-    } else if action_menu.mode() == ActionMode::AttackTarget {
-        TargetPreview::Attack
+    } else if let ActionMode::AttackTarget(index) = action_menu.mode() {
+        TargetPreview::Attack(index)
     } else {
         TargetPreview::None
     };

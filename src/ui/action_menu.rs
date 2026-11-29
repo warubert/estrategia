@@ -5,6 +5,7 @@ use bevy::{picking::hover::Hovered, prelude::*, ui::InteractionDisabled};
 pub enum ActionOption {
     Move,
     Attack,
+    AttackType(usize),
     EndTurn,
 }
 
@@ -12,12 +13,14 @@ pub enum ActionOption {
 pub enum ActionMode {
     Menu,
     MoveTarget,
-    AttackTarget,
+    AttackMenu,
+    AttackTarget(usize),
 }
 
 #[derive(Resource)]
 pub struct ActionMenuState {
     selected: ActionOption,
+    selected_attack: usize,
     mode: ActionMode,
 }
 
@@ -25,6 +28,7 @@ impl Default for ActionMenuState {
     fn default() -> Self {
         Self {
             selected: ActionOption::Move,
+            selected_attack: 0,
             mode: ActionMode::Menu,
         }
     }
@@ -32,18 +36,40 @@ impl Default for ActionMenuState {
 
 impl ActionMenuState {
     pub fn selected(&self) -> ActionOption {
-        self.selected
+        match self.mode {
+            ActionMode::AttackMenu | ActionMode::AttackTarget(_) => {
+                ActionOption::AttackType(self.selected_attack)
+            }
+            _ => self.selected,
+        }
     }
 
     pub fn mode(&self) -> ActionMode {
         self.mode
     }
 
-    pub fn navigate(&mut self, direction: isize, attack_enabled: bool) {
-        if self.mode != ActionMode::Menu || direction == 0 {
+    pub fn navigate(&mut self, direction: isize, available: &[bool]) {
+        if direction == 0 {
             return;
         }
 
+        if self.mode == ActionMode::AttackMenu {
+            if available.is_empty() {
+                return;
+            }
+            for offset in 1..=available.len() {
+                let index = (self.selected_attack as isize + direction.signum() * offset as isize)
+                    .rem_euclid(available.len() as isize) as usize;
+                if available[index] {
+                    self.selected_attack = index;
+                    return;
+                }
+            }
+            return;
+        }
+        if self.mode != ActionMode::Menu {
+            return;
+        }
         let options = [
             ActionOption::Move,
             ActionOption::Attack,
@@ -58,37 +84,58 @@ impl ActionMenuState {
             let index = (current as isize + direction.signum() * offset as isize)
                 .rem_euclid(options.len() as isize) as usize;
             let option = options[index];
-            if option != ActionOption::Attack || attack_enabled {
+            if option != ActionOption::Attack || available.iter().any(|enabled| *enabled) {
                 self.selected = option;
                 return;
             }
         }
     }
 
-    pub fn activate_selected(&mut self, attack_enabled: bool) -> Option<ActionOption> {
-        self.activate(self.selected, attack_enabled)
+    pub fn activate_selected(&mut self, available: &[bool]) -> Option<ActionOption> {
+        self.activate(self.selected(), available)
     }
 
-    pub fn activate(&mut self, option: ActionOption, attack_enabled: bool) -> Option<ActionOption> {
-        if self.mode != ActionMode::Menu || (option == ActionOption::Attack && !attack_enabled) {
-            return None;
+    pub fn activate(&mut self, option: ActionOption, available: &[bool]) -> Option<ActionOption> {
+        match (self.mode, option) {
+            (ActionMode::Menu, ActionOption::Move) => {
+                self.selected = option;
+                self.mode = ActionMode::MoveTarget;
+            }
+            (ActionMode::Menu, ActionOption::Attack) => {
+                self.selected_attack = available.iter().position(|enabled| *enabled)?;
+                self.selected = option;
+                self.mode = ActionMode::AttackMenu;
+            }
+            (ActionMode::Menu, ActionOption::EndTurn) => self.selected = option,
+            (ActionMode::AttackMenu, ActionOption::AttackType(index))
+                if available.get(index) == Some(&true) =>
+            {
+                self.selected_attack = index;
+                self.mode = ActionMode::AttackTarget(index);
+            }
+            _ => return None,
         }
-
-        self.selected = option;
-        self.mode = match option {
-            ActionOption::Move => ActionMode::MoveTarget,
-            ActionOption::Attack => ActionMode::AttackTarget,
-            ActionOption::EndTurn => ActionMode::Menu,
-        };
         Some(option)
     }
 
     pub fn back(&mut self) -> bool {
-        if self.mode == ActionMode::Menu {
-            return false;
-        }
-        self.mode = ActionMode::Menu;
+        self.mode = match self.mode {
+            ActionMode::Menu => return false,
+            ActionMode::AttackTarget(_) => ActionMode::AttackMenu,
+            ActionMode::MoveTarget | ActionMode::AttackMenu => ActionMode::Menu,
+        };
         true
+    }
+
+    pub fn shows_button(&self, option: ActionOption) -> bool {
+        match self.mode {
+            ActionMode::Menu | ActionMode::MoveTarget => {
+                !matches!(option, ActionOption::AttackType(_))
+            }
+            ActionMode::AttackMenu | ActionMode::AttackTarget(_) => {
+                matches!(option, ActionOption::AttackType(_))
+            }
+        }
     }
 
     pub fn finish_action(&mut self) {
@@ -106,7 +153,7 @@ pub struct ActionMenuWindow;
 #[derive(Component)]
 pub struct ActionMenuButton(pub ActionOption);
 
-pub fn spawn_action_menu(commands: &mut Commands, font: &Handle<Font>) {
+pub fn spawn_action_menu(commands: &mut Commands, font: &Handle<Font>, attack_labels: &[&str]) {
     let WindowParts { panel, content } = window::spawn_window(
         commands,
         font,
@@ -136,14 +183,22 @@ pub fn spawn_action_menu(commands: &mut Commands, font: &Handle<Font>) {
     commands
         .entity(end_turn_button)
         .insert(ActionMenuButton(ActionOption::EndTurn));
+
+    for (index, label) in attack_labels.iter().enumerate() {
+        let button = window::spawn_button(commands, content, font, label, false);
+        commands
+            .entity(button)
+            .insert(ActionMenuButton(ActionOption::AttackType(index)));
+    }
 }
 
 pub fn hovered_action(
     buttons: &Query<(&ActionMenuButton, &Hovered, Has<InteractionDisabled>)>,
+    menu: &ActionMenuState,
 ) -> Option<ActionOption> {
-    buttons
-        .iter()
-        .find_map(|(button, hovered, disabled)| (hovered.get() && !disabled).then_some(button.0))
+    buttons.iter().find_map(|(button, hovered, disabled)| {
+        (hovered.get() && !disabled && menu.shows_button(button.0)).then_some(button.0)
+    })
 }
 
 #[cfg(test)]

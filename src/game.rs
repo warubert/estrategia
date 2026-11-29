@@ -90,30 +90,27 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         self.turn == Turn::PlayerMoving
     }
 
-    pub fn can_attack(&self) -> bool {
+    pub fn can_attack(&self, attack_index: usize) -> bool {
+        let tiles = self.attackable_player_tiles(attack_index);
         self.monsters
             .iter()
-            .any(|monster| self.is_attackable_tile(monster.position()))
+            .any(|monster| tiles.contains(&monster.position()))
     }
 
-    fn is_attackable_tile(&self, target: Position) -> bool {
-        target.0 < MAP
-            && target.1 < MAP
-            && self.map.is_walkable(target)
-            && crate::mapas::dist(self.player.position(), target) == 1
-    }
-
-    pub fn attackable_player_tiles(&self) -> Vec<Position> {
+    pub fn attackable_player_tiles(&self, attack_index: usize) -> Vec<Position> {
         if !self.is_player_action_turn() {
             return vec![];
         }
 
-        let (x, y) = self.player.position();
-        [(0, -1), (0, 1), (-1, 0), (1, 0)]
-            .into_iter()
-            .filter_map(|(dx, dy)| Some((x.checked_add_signed(dx)?, y.checked_add_signed(dy)?)))
-            .filter(|&target| self.is_attackable_tile(target))
-            .collect()
+        let Some(attack) = self.player.attacks().get(attack_index) else {
+            return vec![];
+        };
+        let monsters: Vec<_> = self
+            .monsters
+            .iter()
+            .map(|monster| monster.position())
+            .collect();
+        attack.target_tiles(&self.map, self.player.position(), &monsters)
     }
 
     pub fn end_player_turn(&mut self) {
@@ -262,11 +259,11 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         true
     }
 
-    pub fn attack_monster_at(&mut self, target: Position) -> bool {
+    pub fn attack_monster_at(&mut self, attack_index: usize, target: Position) -> bool {
         if self.turn != Turn::Player || self.is_over() {
             return false;
         }
-        if !self.is_attackable_tile(target) {
+        if !self.attackable_player_tiles(attack_index).contains(&target) {
             return false;
         }
         let Some(i) = self
@@ -276,7 +273,8 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         else {
             return false;
         };
-        self.damage_monster(i, 10);
+        let damage = self.player.attacks()[attack_index].damage();
+        self.damage_monster(i, damage);
         if !self.is_over() {
             self.start_monster_turns();
         }

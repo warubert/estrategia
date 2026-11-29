@@ -1,3 +1,4 @@
+use crate::ataques::Attack;
 use crate::mapas::{GameMap, Position};
 use crate::movement::Movement;
 use std::collections::VecDeque;
@@ -5,6 +6,7 @@ use std::collections::VecDeque;
 pub trait PlayerActions {
     fn position(&self) -> Position;
     fn movement_range(&self) -> usize;
+    fn attacks(&self) -> &[Box<dyn Attack>];
     fn health(&self) -> i32;
     fn score(&self) -> i32;
     fn take_damage(&mut self, damage: i32);

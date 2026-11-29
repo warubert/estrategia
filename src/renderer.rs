@@ -20,7 +20,7 @@ pub struct WorldVisuals {
 pub enum TargetPreview {
     None,
     Movement,
-    Attack,
+    Attack(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,8 +40,8 @@ fn tile_highlights<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
                 highlights[y][x] = Some(TileHighlight::Movement(distance));
             }
         }
-        TargetPreview::Attack => {
-            for (x, y) in game.attackable_player_tiles() {
+        TargetPreview::Attack(index) => {
+            for (x, y) in game.attackable_player_tiles(index) {
                 highlights[y][x] = Some(TileHighlight::Attack);
             }
         }
@@ -215,7 +215,8 @@ pub fn render_game<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
                     sy,
                     z,
                     hovered == Some((x, y))
-                        && (preview != TargetPreview::Attack || highlights[y][x].is_some()),
+                        && (!matches!(preview, TargetPreview::Attack(_))
+                            || highlights[y][x].is_some()),
                     highlights[y][x],
                 );
 
