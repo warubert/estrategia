@@ -48,7 +48,7 @@ impl ActionMenuState {
         self.mode
     }
 
-    pub fn navigate(&mut self, direction: isize, available: &[bool]) {
+    pub fn navigate(&mut self, direction: isize, available: &[bool], can_move: bool) {
         if direction == 0 {
             return;
         }
@@ -84,20 +84,35 @@ impl ActionMenuState {
             let index = (current as isize + direction.signum() * offset as isize)
                 .rem_euclid(options.len() as isize) as usize;
             let option = options[index];
-            if option != ActionOption::Attack || available.iter().any(|enabled| *enabled) {
+            let enabled = match option {
+                ActionOption::Move => can_move,
+                ActionOption::Attack => available.iter().any(|enabled| *enabled),
+                ActionOption::EndTurn => true,
+                ActionOption::AttackType(_) => false,
+            };
+            if enabled {
                 self.selected = option;
                 return;
             }
         }
     }
 
-    pub fn activate_selected(&mut self, available: &[bool]) -> Option<ActionOption> {
-        self.activate(self.selected(), available)
+    pub fn activate_selected(
+        &mut self,
+        available: &[bool],
+        can_move: bool,
+    ) -> Option<ActionOption> {
+        self.activate(self.selected(), available, can_move)
     }
 
-    pub fn activate(&mut self, option: ActionOption, available: &[bool]) -> Option<ActionOption> {
+    pub fn activate(
+        &mut self,
+        option: ActionOption,
+        available: &[bool],
+        can_move: bool,
+    ) -> Option<ActionOption> {
         match (self.mode, option) {
-            (ActionMode::Menu, ActionOption::Move) => {
+            (ActionMode::Menu, ActionOption::Move) if can_move => {
                 self.selected = option;
                 self.mode = ActionMode::MoveTarget;
             }
@@ -138,8 +153,26 @@ impl ActionMenuState {
         }
     }
 
-    pub fn finish_action(&mut self) {
+    pub fn finish_action(&mut self, available: &[bool], can_move: bool) {
         self.mode = ActionMode::Menu;
+        match self.selected {
+            ActionOption::Move if !can_move => self.selected = ActionOption::Attack,
+            ActionOption::Attack if !available.iter().any(|enabled| *enabled) => {
+                self.selected = if can_move {
+                    ActionOption::Move
+                } else {
+                    ActionOption::EndTurn
+                };
+            }
+            ActionOption::AttackType(_) => {
+                self.selected = if can_move {
+                    ActionOption::Move
+                } else {
+                    ActionOption::EndTurn
+                };
+            }
+            _ => {}
+        }
     }
 
     pub fn reset(&mut self) {

@@ -208,13 +208,13 @@ fn handle_input(
         } else if session.game.is_player_action_turn() {
             let available = available_attacks(&session.game);
             if keyboard.just_pressed(KeyCode::ArrowUp) {
-                action_menu.navigate(-1, &available);
+                action_menu.navigate(-1, &available, session.game.can_move());
             }
             if keyboard.just_pressed(KeyCode::ArrowDown) {
-                action_menu.navigate(1, &available);
+                action_menu.navigate(1, &available, session.game.can_move());
             }
             if keyboard.just_pressed(KeyCode::Enter) {
-                let action = action_menu.activate_selected(&available);
+                let action = action_menu.activate_selected(&available, session.game.can_move());
                 apply_menu_action(&mut session.game, &mut action_menu, action);
             }
         }
@@ -238,7 +238,11 @@ fn handle_input(
         if let Some(option) = ui::action_menu::hovered_action(&action_buttons, &action_menu)
             && session.game.is_player_action_turn()
         {
-            let action = action_menu.activate(option, &available_attacks(&session.game));
+            let action = action_menu.activate(
+                option,
+                &available_attacks(&session.game),
+                session.game.can_move(),
+            );
             apply_menu_action(&mut session.game, &mut action_menu, action);
         } else if !action_window_hover.iter().any(|hovered| hovered.get())
             && session.game.is_player_action_turn()
@@ -268,7 +272,7 @@ fn apply_target_action(
         ActionMode::AttackTarget(index) => game.attack_monster_at(index, target),
     };
     if action_consumed {
-        action_menu.finish_action();
+        action_menu.finish_action(&available_attacks(game), game.can_move());
     }
 }
 
@@ -285,7 +289,7 @@ fn apply_menu_action(
 ) {
     if action == Some(ActionOption::EndTurn) {
         game.end_player_turn();
-        action_menu.finish_action();
+        action_menu.finish_action(&available_attacks(game), game.can_move());
     }
 }
 
@@ -373,6 +377,7 @@ fn update_action_menu(
             Display::None
         };
         let should_disable = match button.0 {
+            ActionOption::Move => !session.game.can_move(),
             ActionOption::Attack => !available.iter().any(|enabled| *enabled),
             ActionOption::AttackType(index) => available.get(index) != Some(&true),
             _ => false,
@@ -385,7 +390,7 @@ fn update_action_menu(
             }
         }
 
-        let should_focus = action_menu.selected() == button.0;
+        let should_focus = action_menu.selected() == button.0 && !should_disable;
         if should_focus != focused {
             if should_focus {
                 commands.entity(entity).insert(WindowButtonFocus);

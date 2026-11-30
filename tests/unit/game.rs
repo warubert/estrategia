@@ -36,12 +36,14 @@ impl GameMap for TestMap {
 
 #[test]
 fn game_can_use_an_alternative_map_implementation() {
-    let mut game = Game {
+    let mut game = Game::<TestMap, Warrior, Monster> {
         map: TestMap,
         cam: (0.0, 0.0),
         player: Warrior::new((2, 2)),
         turn: Turn::Player,
         monster_turn_timer: 0.0,
+        movement_used: false,
+        attack_used: false,
         monsters: vec![Monster::from(Goblin::new((8, 8), 30))],
         texts: vec![],
         next_text_id: 0,
@@ -49,6 +51,43 @@ fn game_can_use_an_alternative_map_implementation() {
     };
     game.move_player_to((3, 2));
     assert_eq!(game.player.position(), (3, 2));
+    assert_eq!(game.turn, Turn::Player);
+    game.end_player_turn();
+    assert_eq!(game.turn, Turn::Monster(0));
+}
+
+#[test]
+fn player_can_move_then_attack_once_in_the_same_turn() {
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.monsters = vec![monster(4, 2, 30)];
+
+    assert!(game.move_player_to((3, 2)));
+    assert_eq!(game.player.position(), (3, 2));
+    assert!(!game.can_move());
+    assert!(game.can_attack(0));
+    assert!(!game.move_player_to((2, 3)));
+    assert!(game.attack_monster_at(0, (4, 2)));
+
+    assert_eq!(game.monsters[0].health(), 20);
+    assert_eq!(game.turn, Turn::Monster(0));
+    finish_monster_action(&mut game, 0);
+    assert_eq!(game.turn, Turn::Player);
+    assert!(game.can_move());
+    assert!(game.can_attack(0));
+}
+
+#[test]
+fn player_can_attack_then_move_once_in_the_same_turn() {
+    let mut game = Game::with_camera((0.0, 0.0));
+    game.monsters = vec![monster(3, 2, 30)];
+
+    assert!(game.attack_monster_at(0, (3, 2)));
+    assert!(!game.can_attack(0));
+    assert!(game.can_move());
+    assert!(!game.attack_monster_at(0, (3, 2)));
+    assert!(game.move_player_to((2, 3)));
+
+    assert_eq!(game.player.position(), (2, 3));
     assert_eq!(game.turn, Turn::Monster(0));
 }
 
@@ -88,7 +127,7 @@ fn coordinates_outside_the_map_do_not_select_a_tile() {
 }
 
 #[test]
-fn move_action_only_moves_and_attack_is_disabled_without_an_adjacent_monster() {
+fn movement_uses_one_action_and_preserves_the_attack_for_the_turn() {
     let mut game = Game::with_camera((0.0, 0.0));
     game.monsters = vec![monster(4, 2, 30)];
     assert!(!game.can_attack(0));
@@ -100,7 +139,9 @@ fn move_action_only_moves_and_attack_is_disabled_without_an_adjacent_monster() {
 
     assert_eq!(game.player.position(), (3, 2));
     assert_eq!(game.monsters[0].health(), 30);
-    assert_eq!(game.turn, Turn::Monster(0));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(!game.can_move());
+    assert!(game.can_attack(0));
 }
 
 #[test]
@@ -116,7 +157,10 @@ fn attack_action_only_damages_an_adjacent_monster() {
 
     assert!(game.attack_monster_at(0, (3, 2)));
     assert_eq!(game.monsters[0].health(), 20);
-    assert_eq!(game.turn, Turn::Monster(0));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(game.can_move());
+    assert!(!game.can_attack(0));
+    assert!(!game.attack_monster_at(0, (3, 2)));
 }
 
 #[test]
@@ -134,12 +178,14 @@ fn attackable_tiles_include_only_walkable_cardinal_neighbors_on_the_players_turn
 
 #[test]
 fn attackable_tiles_are_bounded_at_map_edges() {
-    let mut game = Game {
+    let mut game = Game::<TestMap, Warrior, Monster> {
         map: TestMap,
         cam: (0.0, 0.0),
         player: Warrior::new((0, 0)),
         turn: Turn::Player,
         monster_turn_timer: 0.0,
+        movement_used: false,
+        attack_used: false,
         monsters: vec![monster(1, 0, 30)],
         texts: vec![],
         next_text_id: 0,
@@ -166,13 +212,18 @@ fn attack_target_selection_remains_active_until_a_valid_monster_is_chosen() {
     game.monsters = vec![monster(3, 2, 30), monster(2, 3, 30), monster(4, 2, 30)];
     let mut menu = ActionMenuState::default();
     assert_eq!(
-        menu.activate(ActionOption::Attack, &crate::available_attacks(&game)),
+        menu.activate(
+            ActionOption::Attack,
+            &crate::available_attacks(&game),
+            game.can_move(),
+        ),
         Some(ActionOption::Attack)
     );
     assert_eq!(
         menu.activate(
             ActionOption::AttackType(0),
-            &crate::available_attacks(&game)
+            &crate::available_attacks(&game),
+            game.can_move()
         ),
         Some(ActionOption::AttackType(0))
     );
@@ -191,6 +242,8 @@ fn attack_target_selection_remains_active_until_a_valid_monster_is_chosen() {
     assert_eq!(game.monsters[0].health(), 30);
     assert_eq!(game.monsters[1].health(), 20);
     assert_eq!(game.monsters[2].health(), 30);
+    assert_eq!(game.turn, Turn::Player);
+    game.end_player_turn();
     assert_eq!(game.turn, Turn::Monster(0));
 }
 
@@ -206,7 +259,7 @@ fn wall_tiles_cannot_be_attacked_even_if_a_monster_is_there() {
 }
 
 #[test]
-fn ranged_attack_selects_a_visible_monster_at_the_maximum_distance_and_consumes_turn() {
+fn ranged_attack_selects_a_visible_monster_and_preserves_movement_action() {
     use crate::ui::action_menu::{ActionMenuState, ActionMode, ActionOption};
 
     let mut game = Game::with_camera((0.0, 0.0));
@@ -215,12 +268,16 @@ fn ranged_attack_selects_a_visible_monster_at_the_maximum_distance_and_consumes_
     assert!(!game.can_attack(0));
     assert!(game.can_attack(1));
     assert_eq!(
-        menu.activate(ActionOption::Attack, &crate::available_attacks(&game)),
+        menu.activate(
+            ActionOption::Attack,
+            &crate::available_attacks(&game),
+            game.can_move(),
+        ),
         Some(ActionOption::Attack)
     );
     assert_eq!(menu.selected(), ActionOption::AttackType(1));
     assert_eq!(
-        menu.activate_selected(&crate::available_attacks(&game)),
+        menu.activate_selected(&crate::available_attacks(&game), game.can_move()),
         Some(ActionOption::AttackType(1))
     );
     for target in [(5, 2), (8, 2), (3, 3)] {
@@ -234,7 +291,9 @@ fn ranged_attack_selects_a_visible_monster_at_the_maximum_distance_and_consumes_
     assert_eq!(game.monsters[1].health(), 30);
     assert_eq!(game.monsters[2].health(), 30);
     assert_eq!(menu.mode(), ActionMode::Menu);
-    assert_eq!(game.turn, Turn::Monster(0));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(game.can_move());
+    assert!(!game.can_attack(1));
     assert!(!game.attack_monster_at(1, (7, 2)));
 }
 
@@ -294,6 +353,8 @@ fn custom_attack_uses_its_own_tiles_and_damage() {
     assert!(!game.attack_monster_at(0, (3, 2)));
     assert!(game.attack_monster_at(0, (3, 3)));
     assert_eq!(game.monsters[0].health(), 23);
+    assert_eq!(game.turn, Turn::Player);
+    game.end_player_turn();
     assert_eq!(game.turn, Turn::Monster(0));
 }
 
@@ -390,6 +451,7 @@ fn player_reaches_destination_then_monsters_act_once_in_order() {
     assert_eq!(game.player.position(), (3, 2));
     game.advance_player_movement(PLAYER_STEP_DELAY);
     assert_eq!(game.player.position(), (4, 2));
+    game.end_player_turn();
     assert_eq!(game.turn, Turn::Monster(0));
     game.advance_monster_turn(MONSTER_TURN_DELAY / 2.0);
     assert_eq!(game.monsters[0].position(), (8, 2));
@@ -431,11 +493,12 @@ fn path_detours_around_monsters_and_collects_gold_on_the_way() {
     assert!(game.gold.is_empty());
     assert_eq!(game.player.score(), 200);
     assert_eq!(game.monsters[0].position(), (3, 2));
-    assert_eq!(game.turn, Turn::Monster(0));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(!game.can_move());
 }
 
 #[test]
-fn distant_monster_requires_separate_movement_and_attack_actions() {
+fn distant_monster_can_be_attacked_after_moving_adjacent_in_the_same_turn() {
     let mut game = Game::with_camera((0.0, 0.0));
     game.monsters = vec![monster(5, 2, 30)];
     act_at(&mut game, (5, 2));
@@ -444,12 +507,17 @@ fn distant_monster_requires_separate_movement_and_attack_actions() {
     }
     assert_eq!(game.player.position(), (4, 2));
     assert_eq!(game.monsters[0].health(), 30);
+    assert_eq!(game.turn, Turn::Player);
+    assert!(game.can_attack(0));
+    assert!(game.attack_monster_at(0, (5, 2)));
+    assert_eq!(game.monsters[0].health(), 20);
     assert_eq!(game.turn, Turn::Monster(0));
     game.advance_monster_turn(MONSTER_TURN_DELAY);
     assert_eq!(game.player.health(), 95);
     act_at(&mut game, (5, 2));
-    assert_eq!(game.monsters[0].health(), 20);
+    assert_eq!(game.monsters[0].health(), 10);
     assert_eq!(game.player.position(), (4, 2));
+    game.end_player_turn();
     assert_eq!(game.turn, Turn::Monster(0));
 }
 
@@ -460,7 +528,8 @@ fn path_is_cancelled_if_a_future_tile_becomes_blocked() {
     game.map.set_tile((4, 2), Tile::Wall);
     game.advance_player_movement(PLAYER_STEP_DELAY);
     assert_eq!(game.player.position(), (3, 2));
-    assert_eq!(game.turn, Turn::Monster(0));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(!game.can_move());
     assert!(game.player.remaining_path().is_empty());
 }
 
@@ -487,6 +556,8 @@ fn player_collects_gold_and_attack_consumes_a_turn() {
     act_at(&mut game, (3, 2));
     assert!(game.gold.is_empty());
     assert_eq!(game.player.score(), 100);
+    assert_eq!(game.turn, Turn::Player);
+    assert!(game.attack_monster_at(0, (4, 2)));
     assert_eq!(game.turn, Turn::Monster(0));
     game.advance_monster_turn(MONSTER_TURN_DELAY);
     assert_eq!(game.player.health(), 95);
@@ -494,7 +565,9 @@ fn player_collects_gold_and_attack_consumes_a_turn() {
 
     act_at(&mut game, (4, 2));
     assert_eq!(game.player.position(), (3, 2));
-    assert_eq!(game.monsters[0].health(), 20);
+    assert_eq!(game.monsters[0].health(), 10);
+    assert_eq!(game.turn, Turn::Player);
+    game.end_player_turn();
     assert_eq!(game.turn, Turn::Monster(0));
 }
 
@@ -505,6 +578,7 @@ fn defeated_monsters_do_not_take_a_turn_and_victory_is_immediate() {
     act_at(&mut game, (3, 2));
     assert_eq!(game.player.score(), 50);
     assert_eq!(game.monsters.len(), 1);
+    game.end_player_turn();
     assert_eq!(game.turn, Turn::Monster(0));
     game.advance_monster_turn(MONSTER_TURN_DELAY);
     assert_eq!(game.player.health(), 95);
@@ -521,6 +595,7 @@ fn defeat_stops_remaining_monster_turns() {
     game.player.take_damage(95);
     game.monsters = vec![monster(4, 2, 30), monster(3, 3, 30)];
     act_at(&mut game, (3, 2));
+    game.end_player_turn();
     game.advance_monster_turn(MONSTER_TURN_DELAY);
     assert!(game.is_over());
     game.advance_monster_turn(MONSTER_TURN_DELAY);
@@ -533,6 +608,7 @@ fn blocked_monster_passes_without_overlapping_another() {
     let mut game = Game::with_camera((0.0, 0.0));
     game.monsters = vec![monster(4, 2, 30), monster(5, 2, 30)];
     act_at(&mut game, (3, 2));
+    game.end_player_turn();
     game.advance_monster_turn(MONSTER_TURN_DELAY);
     assert_eq!(game.player.health(), 95);
     game.advance_monster_turn(MONSTER_TURN_DELAY);
@@ -550,6 +626,8 @@ fn three_attacks_take_three_turns_and_award_kill_points_once() {
         act_at(&mut game, (3, 2));
         assert_eq!(game.monsters[0].health(), expected_health);
         assert_eq!(game.player.position(), (2, 2));
+        assert_eq!(game.turn, Turn::Player);
+        game.end_player_turn();
         assert_eq!(game.turn, Turn::Monster(0));
         game.advance_monster_turn(MONSTER_TURN_DELAY);
         assert_eq!(game.turn, Turn::Player);
@@ -574,9 +652,12 @@ fn revisiting_a_collected_coin_does_not_award_more_points() {
     assert_eq!(game.player.score(), 100);
     assert_eq!(game.texts.len(), 1);
     assert_eq!(game.texts[0].dmg, -100);
-    game.advance_monster_turn(MONSTER_TURN_DELAY);
+    game.end_player_turn();
+    finish_monster_actions(&mut game);
+    assert_eq!(game.turn, Turn::Player);
     act_at(&mut game, (2, 2));
-    game.advance_monster_turn(MONSTER_TURN_DELAY);
+    game.end_player_turn();
+    finish_monster_actions(&mut game);
     act_at(&mut game, (3, 2));
     assert_eq!(game.player.position(), (3, 2));
     assert_eq!(game.player.score(), 100);
@@ -596,7 +677,8 @@ fn preview_and_movement_stop_before_distant_monster() {
     }
     assert_eq!(game.player.position(), (5, 2));
     assert_eq!(game.monsters[0].health(), 30);
-    assert_eq!(game.turn, Turn::Monster(0));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(!game.can_move());
     assert!(game.player.remaining_path().is_empty());
 }
 
@@ -611,7 +693,8 @@ fn newly_occupied_next_step_cancels_movement_without_attacking() {
     assert_eq!(game.player.position(), (3, 2));
     assert_eq!(game.monsters[1].health(), 30);
     assert!(game.player.remaining_path().is_empty());
-    assert_eq!(game.turn, Turn::Monster(0));
+    assert_eq!(game.turn, Turn::Player);
+    assert!(!game.can_move());
 }
 
 #[test]

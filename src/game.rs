@@ -23,6 +23,8 @@ pub struct Game<M: GameMap = Mapa1, P: PlayerActions = Warrior, N: MonsterBehavi
     player: P,
     turn: Turn,
     monster_turn_timer: f32,
+    movement_used: bool,
+    attack_used: bool,
     monsters: Vec<N>,
     texts: Vec<DmgText>,
     next_text_id: u64,
@@ -41,6 +43,8 @@ impl Game {
             player: Warrior::new((2, 2)),
             turn: Turn::Player,
             monster_turn_timer: 0.0,
+            movement_used: false,
+            attack_used: false,
             monsters: vec![
                 Goblin::new((8, 8), 30).into(),
                 GoblinArcher::new((12, 4), 30).into(),
@@ -86,6 +90,10 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         self.turn == Turn::Player && !self.is_over()
     }
 
+    pub fn can_move(&self) -> bool {
+        self.is_player_action_turn() && !self.movement_used
+    }
+
     pub fn is_player_moving(&self) -> bool {
         self.turn == Turn::PlayerMoving
     }
@@ -98,7 +106,7 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
     }
 
     pub fn attackable_player_tiles(&self, attack_index: usize) -> Vec<Position> {
-        if !self.is_player_action_turn() {
+        if !self.is_player_action_turn() || self.attack_used {
             return vec![];
         }
 
@@ -130,8 +138,7 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
             return self.player.remaining_path().iter().copied().collect();
         }
 
-        if self.turn == Turn::Player
-            && !self.is_over()
+        if self.can_move()
             && let Some(tile) = self.hovered_tile(mouse)
         {
             return self.player_path(tile);
@@ -141,7 +148,7 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
     }
 
     pub fn reachable_player_tiles(&self) -> Vec<(Position, usize)> {
-        if self.turn != Turn::Player || self.is_over() {
+        if !self.can_move() {
             return vec![];
         }
 
@@ -246,13 +253,14 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
     }
 
     pub fn move_player_to(&mut self, target: Position) -> bool {
-        if self.turn != Turn::Player || self.is_over() {
+        if !self.can_move() {
             return false;
         }
         let path = self.player_path(target);
         if path.is_empty() {
             return false;
         }
+        self.movement_used = true;
         self.player.start_movement(path);
         self.turn = Turn::PlayerMoving;
         self.advance_player_movement(0.0);
@@ -260,7 +268,7 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
     }
 
     pub fn attack_monster_at(&mut self, attack_index: usize, target: Position) -> bool {
-        if self.turn != Turn::Player || self.is_over() {
+        if !self.is_player_action_turn() || self.attack_used {
             return false;
         }
         if !self.attackable_player_tiles(attack_index).contains(&target) {
@@ -274,9 +282,10 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
             return false;
         };
         let damage = self.player.attacks()[attack_index].damage();
+        self.attack_used = true;
         self.damage_monster(i, damage);
         if !self.is_over() {
-            self.start_monster_turns();
+            self.finish_player_action();
         }
         true
     }
@@ -288,7 +297,7 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
         let occupied: Vec<_> = self.monsters.iter().map(|m| m.position()).collect();
         match self.player.advance_movement(dt, &self.map, &occupied) {
             Movement::Waiting => {}
-            Movement::Blocked => self.start_monster_turns(),
+            Movement::Blocked => self.finish_player_action(),
             Movement::Stepped {
                 position: (nx, ny),
                 finished,
@@ -300,7 +309,7 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
                     self.add_floating_text(sx, sy - 40.0, -100);
                 }
                 if finished {
-                    self.start_monster_turns();
+                    self.finish_player_action();
                 }
             }
         }
@@ -309,6 +318,14 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
     fn start_monster_turns(&mut self) {
         self.turn = Turn::Monster(0);
         self.monster_turn_timer = MONSTER_TURN_DELAY;
+    }
+
+    fn finish_player_action(&mut self) {
+        if self.movement_used && self.attack_used {
+            self.start_monster_turns();
+        } else {
+            self.turn = Turn::Player;
+        }
     }
 
     fn advance_monster_turn(&mut self, dt: f32) {
@@ -372,6 +389,8 @@ impl<M: GameMap, P: PlayerActions, N: MonsterBehavior> Game<M, P, N> {
             self.monster_turn_timer = MONSTER_TURN_DELAY;
         } else {
             self.turn = Turn::Player;
+            self.movement_used = false;
+            self.attack_used = false;
         }
     }
 

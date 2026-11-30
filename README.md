@@ -21,10 +21,12 @@ vinculados como testes unitários aos seus módulos.
 ## Como jogar
 
 O jogo é por turnos: no turno do jogador, use o painel no canto inferior
-direito para escolher **Mover**, **Atacar** ou **Encerrar turno**. Ao escolher
-**Mover**, os tiles alcançáveis aparecem em tons de vermelho. O Warrior pode se
-mover até 5 tiles por ação; passe o mouse sobre um destino válido para visualizar
-o caminho e clique para percorrê-lo como uma única ação. O caminho contorna monstros;
+direito para escolher **Mover**, **Atacar** ou **Encerrar turno**. Ao escolher **Mover**, os tiles
+alcançáveis aparecem em tons de vermelho. O Warrior pode se mover até 5 tiles
+por ação; em cada turno, o jogador pode fazer um movimento e um ataque, em
+qualquer ordem, ou encerrar o turno antes de usar ambos. Passe o mouse sobre um
+destino válido para visualizar o caminho e clique para percorrê-lo como uma
+única ação. O caminho contorna monstros;
 ao escolher um monstro distante como destino, o jogador avança até ficar
 adjacente a ele. **Atacar** fica habilitado quando há um alvo para pelo menos
 um dos tipos disponíveis. Selecione **Corpo a corpo** para atacar um monstro
@@ -32,10 +34,10 @@ adjacente ou **À distância** para atingir um monstro até 5 tiles nas quatro
 direções dos eixos do mapa, sem diagonais. Paredes bloqueiam o disparo e um
 monstro bloqueia alvos atrás dele. Os tiles atacáveis aparecem em laranja.
 Clique no tile destacado ocupado pelo monstro que deseja atacar. Um tile vazio
-ou um monstro fora do alcance não consome o turno, e a seleção continua ativa.
-Depois de mover ou
-atacar, cada monstro vivo age uma vez; **Encerrar turno** passa a vez aos
-monstros sem realizar uma ação do jogador.
+ou um monstro fora do alcance não consome a ação, e a seleção continua ativa.
+Depois de usar movimento e ataque, cada monstro vivo age uma vez;
+**Encerrar turno** passa a vez aos monstros mesmo que ainda haja uma ação
+disponível.
 Use as setas **↑/↓** para navegar pelas opções e **Enter** para selecionar.
 Pressione **Esc** para voltar uma etapa sem gastar o turno: da escolha do alvo
 ao tipo de ataque, e daí ao menu de ações. Também é possível selecionar as
