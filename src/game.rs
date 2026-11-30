@@ -2,7 +2,7 @@ use crate::entities::DmgText;
 #[cfg(test)]
 use crate::mapas::Tile;
 use crate::mapas::{GameMap, MAP, Mapa1, Position, to_screen, to_tile};
-use crate::monstros::{Goblin, MonsterAction, MonsterBehavior};
+use crate::monstros::{Goblin, GoblinArcher, Monster, MonsterAction, MonsterBehavior};
 use crate::personagens::{Movement, PlayerActions, Warrior};
 use std::collections::VecDeque;
 
@@ -17,7 +17,7 @@ enum Turn {
     MonsterMoving(usize),
 }
 
-pub struct Game<M: GameMap = Mapa1, P: PlayerActions = Warrior, N: MonsterBehavior = Goblin> {
+pub struct Game<M: GameMap = Mapa1, P: PlayerActions = Warrior, N: MonsterBehavior = Monster> {
     map: M,
     cam: (f32, f32),
     player: P,
@@ -42,9 +42,9 @@ impl Game {
             turn: Turn::Player,
             monster_turn_timer: 0.0,
             monsters: vec![
-                Goblin::new((8, 8), 30),
-                Goblin::new((12, 4), 30),
-                Goblin::new((15, 12), 30),
+                Goblin::new((8, 8), 30).into(),
+                GoblinArcher::new((12, 4), 30).into(),
+                Goblin::new((15, 12), 30).into(),
             ],
             texts: vec![],
             next_text_id: 0,

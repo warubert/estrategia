@@ -1,6 +1,6 @@
 use crate::game::Game;
 use crate::mapas::{GameMap, MAP, Tile, to_screen};
-use crate::monstros::MonsterBehavior;
+use crate::monstros::{MonsterAppearance, MonsterBehavior};
 use crate::personagens::PlayerActions;
 use bevy::{
     asset::RenderAssetUsages,
@@ -242,12 +242,12 @@ pub fn render_game<M: GameMap, P: PlayerActions, N: MonsterBehavior>(
             }
 
             if game.player().position() == (x, y) {
-                draw_character(&mut geometry, sx, sy, z + 0.004, false);
+                draw_character(&mut geometry, sx, sy, z + 0.004, None);
             }
 
             for monster in game.monsters() {
                 if monster.position() == (x, y) {
-                    draw_character(&mut geometry, sx, sy, z + 0.004, true);
+                    draw_character(&mut geometry, sx, sy, z + 0.004, Some(monster.appearance()));
                 }
             }
         }
@@ -341,7 +341,13 @@ fn draw_wall(geometry: &mut Geometry, sx: f32, sy: f32, depth: f32) {
     }
 }
 
-fn draw_character(geometry: &mut Geometry, sx: f32, sy: f32, depth: f32, enemy: bool) {
+fn draw_character(
+    geometry: &mut Geometry,
+    sx: f32,
+    sy: f32,
+    depth: f32,
+    enemy: Option<MonsterAppearance>,
+) {
     let sy = sy - 24.0;
     geometry.ellipse(
         (sx, sy + 3.0),
@@ -350,7 +356,7 @@ fn draw_character(geometry: &mut Geometry, sx: f32, sy: f32, depth: f32, enemy: 
         Color::srgba(0.0, 0.0, 0.0, 0.2),
     );
 
-    if enemy {
+    if enemy.is_some() {
         geometry.line(
             (sx - 5.0, sy - 32.0),
             (sx, sy - 30.0),
@@ -367,6 +373,37 @@ fn draw_character(geometry: &mut Geometry, sx: f32, sy: f32, depth: f32, enemy: 
         );
     } else {
         geometry.circle((sx, sy - 32.0), 7.0, depth + 0.001, Color::BLACK, false);
+    }
+
+    if enemy == Some(MonsterAppearance::GoblinArcher) {
+        geometry.circle(
+            (sx, sy - 25.0),
+            5.0,
+            depth + 0.002,
+            Color::srgb(0.2, 0.55, 0.2),
+            true,
+        );
+        geometry.line(
+            (sx + 8.0, sy - 24.0),
+            (sx + 12.0, sy - 14.0),
+            2.0,
+            depth + 0.002,
+            Color::srgb(0.45, 0.24, 0.08),
+        );
+        geometry.line(
+            (sx + 12.0, sy - 14.0),
+            (sx + 8.0, sy - 4.0),
+            2.0,
+            depth + 0.002,
+            Color::srgb(0.45, 0.24, 0.08),
+        );
+        geometry.line(
+            (sx + 8.0, sy - 24.0),
+            (sx + 8.0, sy - 4.0),
+            1.0,
+            depth + 0.002,
+            Color::srgb(0.45, 0.24, 0.08),
+        );
     }
 
     for [x1, y1, x2, y2] in [

@@ -42,9 +42,12 @@ ao tipo de ataque, e daí ao menu de ações. Também é possível selecionar as
 opções pelo mouse.
 Os textos usam a fonte Lato incluída em `assets/fonts/`, com suporte a acentos
 do português; sua licença está em `assets/fonts/OFL.txt`.
-Cada monstro ataca se estiver adjacente ao jogador; caso contrário, avança até
-3 tiles em direção ao jogador, um tile por vez, com a mesma animação do Warrior.
-Um monstro sem caminho livre passa sua vez. Cliques em paredes,
+Goblins comuns atacam se estiverem adjacentes ao jogador; caso contrário,
+avançam até 3 tiles em sua direção. O goblin arqueiro ataca à distância quando
+está a até 5 tiles e, fora desse alcance, também avança até 3 tiles. Os
+movimentos acontecem um tile por vez, com a mesma animação do Warrior; o
+arqueiro é identificado pelo capuz verde e pelo arco. Um monstro sem caminho
+livre passa sua vez. Cliques em paredes,
 fora do mapa ou em destinos inacessíveis não consomem o turno. As moedas são
 coletadas ao entrar no tile correspondente. A partida termina quando o jogador
 morre ou todos os monstros são derrotados.
@@ -75,8 +78,11 @@ src/
 ├── monstros/
 │   ├── mod.rs        # Exportações do domínio
 │   ├── interface.rs  # Trait MonsterBehavior, alcance e ações
-│   └── goblin/
+│   ├── goblin/
 │       └── mod.rs    # Implementação do monstro Goblin
+│   ├── goblin_archer/
+│   │   └── mod.rs    # Implementação do monstro GoblinArcher
+│   └── monster.rs    # Enumeração de tipos de monstro usada na partida
 ├── mapas/
 │   ├── mod.rs        # Exportações e constantes compartilhadas
 │   ├── interface.rs  # Trait GameMap, posição e tile
@@ -91,7 +97,8 @@ tests/
     ├── game.rs       # Turnos e regras do jogo
     ├── geometry.rs   # Coordenadas isométricas
     ├── mapa1.rs      # Navegação e tiles do mapa
-    ├── goblin.rs     # Comportamento do monstro
+    ├── goblin.rs     # Comportamento do goblin comum
+    ├── goblin_archer.rs # Comportamento do goblin arqueiro
     ├── renderer.rs   # Prévias visuais de movimento e ataque
     └── warrior.rs    # Estado e movimento do jogador
 ```
@@ -101,7 +108,7 @@ tests/
 - **`Game`** (`game.rs`) — coordena os componentes e a ordem dos turnos, usando tipos genéricos para os três domínios
 - **`PlayerActions` / `Warrior`** (`personagens/`) — interface e implementação do estado e movimento do jogador
 - **`Attack`** (`ataques/interface.rs`) — contrato de nome, dano e tiles selecionáveis; o Warrior fornece a lista de ataques ao jogo e ao menu
-- **`MonsterBehavior` / `Goblin`** (`monstros/`) — interface, decisões e movimento temporizado dos monstros
+- **`MonsterBehavior` / `Goblin` / `GoblinArcher`** (`monstros/`) — interface e comportamentos dos monstros
 - **`TimedMovement`** (`movement.rs`) — percorre caminhos um tile por vez, compartilhando o mesmo intervalo entre Warrior e goblins
 - **`GameMap` / `Mapa1`** (`mapas/`) — acesso aos tiles e cálculo de caminhos por BFS; jogador e monstros dependem da interface
 - **`to_screen()` / `to_tile()`** (`mapas/geometry.rs`) — conversão entre coordenadas de tile e coordenadas de tela (projeção isométrica)
@@ -113,8 +120,8 @@ tests/
 
 Para acrescentar uma implementação, crie uma subpasta na pasta do domínio,
 implemente a trait de `interface.rs` e declare/exporte o módulo em `mod.rs`.
-As implementações atuais são selecionadas na construção de `Game`. Atualmente
-uma partida usa um único tipo concreto de monstro por vez.
+As implementações atuais são selecionadas na construção de `Game`; a enumeração
+`Monster` permite combinar diferentes tipos de monstro na mesma partida.
 
 O alcance padrão do ataque à distância é definido por
 `DEFAULT_RANGED_ATTACK_RANGE` em `src/personagens/warrior/mod.rs`. Também é
@@ -122,8 +129,8 @@ possível construir um Warrior com outro alcance por
 `Warrior::with_ranged_attack_range(position, range)`. Para acrescentar um tipo
 de ataque, implemente `Attack` e inclua a implementação na lista de ataques do
 personagem, por exemplo com `Warrior::with_attacks(position, attacks)`; o menu
-é gerado a partir dessa lista. Os goblins continuam usando somente seu ataque
-corpo a corpo.
+é gerado a partir dessa lista. Goblins comuns usam somente o ataque corpo a
+corpo, enquanto o goblin arqueiro ataca a até 5 tiles.
 
 ## Estados do jogo
 

@@ -8,8 +8,15 @@ pub enum MonsterAction {
     Pass,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MonsterAppearance {
+    Goblin,
+    GoblinArcher,
+}
+
 pub trait MonsterBehavior {
     fn position(&self) -> Position;
+    fn appearance(&self) -> MonsterAppearance;
     fn movement_range(&self) -> usize;
     fn health(&self) -> i32;
     fn take_damage(&mut self, damage: i32);

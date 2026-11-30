@@ -1,4 +1,4 @@
-use super::{MonsterAction, MonsterBehavior};
+use super::{MonsterAction, MonsterAppearance, MonsterBehavior};
 use crate::mapas::{GameMap, Position, dist};
 use crate::movement::{Movement, TimedMovement};
 
@@ -21,6 +21,9 @@ impl Goblin {
 impl MonsterBehavior for Goblin {
     fn position(&self) -> Position {
         self.position
+    }
+    fn appearance(&self) -> MonsterAppearance {
+        MonsterAppearance::Goblin
     }
     fn movement_range(&self) -> usize {
         3

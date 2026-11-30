@@ -1,7 +1,22 @@
 use super::*;
 use crate::mapas::dist;
+use crate::monstros::MonsterAppearance;
 
 const PLAYER_STEP_DELAY: f32 = 0.15;
+
+#[test]
+fn default_game_replaces_one_goblin_with_an_archer() {
+    let game = Game::with_camera((0.0, 0.0));
+
+    assert_eq!(game.monsters().len(), 3);
+    assert_eq!(
+        game.monsters()
+            .iter()
+            .filter(|monster| monster.appearance() == MonsterAppearance::GoblinArcher)
+            .count(),
+        1
+    );
+}
 
 struct TestMap;
 
@@ -27,7 +42,7 @@ fn game_can_use_an_alternative_map_implementation() {
         player: Warrior::new((2, 2)),
         turn: Turn::Player,
         monster_turn_timer: 0.0,
-        monsters: vec![Goblin::new((8, 8), 30)],
+        monsters: vec![Monster::from(Goblin::new((8, 8), 30))],
         texts: vec![],
         next_text_id: 0,
         gold: vec![],
@@ -316,8 +331,8 @@ fn update_moves_monsters_one_timed_step_at_a_time() {
     assert_eq!(game.turn, Turn::Player);
 }
 
-fn monster(x: usize, y: usize, hp: i32) -> Goblin {
-    Goblin::new((x, y), hp)
+fn monster(x: usize, y: usize, hp: i32) -> Monster {
+    Goblin::new((x, y), hp).into()
 }
 
 fn act_at(game: &mut Game, target: Position) {
