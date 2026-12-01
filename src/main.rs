@@ -75,6 +75,7 @@ fn main() {
                 update_ui,
                 update_action_menu,
                 window::update_button_appearance,
+                window::update_button_text_color,
                 render_world,
             )
                 .chain(),
